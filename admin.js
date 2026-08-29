@@ -141,9 +141,14 @@ function renderChipsCategorias(){
     box.innerHTML = `<span style="color:var(--text-faint); font-size:0.85rem">Nenhuma categoria cadastrada ainda.</span>`;
     return;
   }
-  box.innerHTML = categorias.map(c =>
-    `<span class="categoria-chip-edit">${c.nome} <button data-del-cat="${c.id}" title="Remover">✕</button></span>`
-  ).join("");
+  const ordenadas = [...categorias].sort((a,b) => (a.ordem||0) - (b.ordem||0));
+  box.innerHTML = ordenadas.map(c => `
+    <div class="linha-categoria-config arrastavel-item" data-id="${c.id}">
+      <span class="arrastar-handle" title="Arrastar categoria">⠿</span>
+      <span class="linha-categoria-nome">${c.nome}</span>
+      <button data-del-cat="${c.id}" class="btn btn-sm btn-danger">Remover</button>
+    </div>
+  `).join("");
 
   box.querySelectorAll("[data-del-cat]").forEach(btn => {
     btn.addEventListener("click", async () => {
@@ -156,6 +161,8 @@ function renderChipsCategorias(){
       mostrarToast("Categoria removida.");
     });
   });
+
+  ativarArrastar(box, (itensDom) => persistirOrdemCategorias(itensDom));
 }
 
 document.getElementById("form-categoria").addEventListener("submit", async (e) => {
@@ -277,39 +284,170 @@ function resetFormProduto(){
 
 document.getElementById("btn-cancelar-edicao").addEventListener("click", resetFormProduto);
 
+// ============================================================
+// ARRASTAR E SOLTAR (Pointer Events — funciona com toque e mouse)
+// ============================================================
+// container: elemento pai; os filhos diretos com classe "arrastavel-item" são
+// os itens que podem ser arrastados, cada um contendo um ".arrastar-handle".
+// aoSoltar(itensEmOrdemDom) é chamado ao final do arraste, com os elementos
+// já na nova ordem visual — quem chama decide o que persistir.
+function ativarArrastar(container, aoSoltar){
+  let itemArrastando = null;
+
+  function pegarItens(){
+    return Array.from(container.querySelectorAll(':scope > .arrastavel-item'));
+  }
+
+  function aoMover(e){
+    if (!itemArrastando) return;
+    const y = e.clientY;
+    for (const outro of pegarItens()){
+      if (outro === itemArrastando) continue;
+      const rect = outro.getBoundingClientRect();
+      const meio = rect.top + rect.height / 2;
+      if (y < meio && outro.previousElementSibling !== itemArrastando){
+        container.insertBefore(itemArrastando, outro);
+        break;
+      }
+      if (y > meio && outro.nextElementSibling !== itemArrastando){
+        container.insertBefore(itemArrastando, outro.nextSibling);
+        break;
+      }
+    }
+  }
+
+  function aoFinalizar(){
+    if (!itemArrastando) return;
+    itemArrastando.classList.remove("arrastando");
+    const item = itemArrastando;
+    itemArrastando = null;
+    document.removeEventListener("pointermove", aoMover);
+    document.removeEventListener("pointerup", aoFinalizar);
+    document.removeEventListener("pointercancel", aoFinalizar);
+    aoSoltar(pegarItens(), item);
+  }
+
+  container.querySelectorAll(':scope > .arrastavel-item .arrastar-handle').forEach(handle => {
+    handle.addEventListener("pointerdown", (e) => {
+      e.preventDefault();
+      itemArrastando = handle.closest(".arrastavel-item");
+      itemArrastando.classList.add("arrastando");
+      document.addEventListener("pointermove", aoMover);
+      document.addEventListener("pointerup", aoFinalizar);
+      document.addEventListener("pointercancel", aoFinalizar);
+    });
+  });
+}
+
+async function persistirOrdemProdutos(itensDom){
+  try{
+    await Promise.all(itensDom.map((el, i) => updateDoc(doc(db, COL_PRODUTOS, el.dataset.id), { ordem: i })));
+  } catch(err){
+    console.error(err);
+    mostrarToast("Erro ao salvar a nova ordem dos produtos.", true);
+  }
+}
+
+async function persistirOrdemCategorias(itensDom){
+  try{
+    await Promise.all(itensDom.map((el, i) => updateDoc(doc(db, COL_CATEGORIAS, el.dataset.id), { ordem: i })));
+    mostrarToast("Ordem atualizada!");
+  } catch(err){
+    console.error(err);
+    mostrarToast("Erro ao salvar a nova ordem das categorias.", true);
+  }
+}
+
+function linhaProdutoHTML(p, comArraste){
+  const cat = categorias.find(c => c.id === p.categoriaId);
+  const disponivel = p.disponivel !== false;
+  return `
+    <div class="linha-produto-admin arrastavel-item" data-id="${p.id}">
+      ${comArraste ? `<span class="arrastar-handle" title="Arrastar produto">⠿</span>` : `<span class="arrastar-handle-vazio"></span>`}
+      <img class="thumb" src="${p.imagemUrl || ""}" onerror="this.style.opacity=0.2" alt="">
+      <div class="linha-produto-info">
+        <div class="linha-produto-nome">${p.nome}</div>
+        <div class="linha-produto-meta">
+          <span>${cat ? cat.nome : "sem categoria"}</span> • <span>${formatarReal(p.preco)}</span>
+          <span class="badge ${disponivel ? "badge-disponivel" : "badge-esgotado"}">${disponivel ? "Disponível" : "Esgotado"}</span>
+        </div>
+      </div>
+      <div class="acoes-tabela">
+        <button class="btn btn-sm btn-outline" data-editar="${p.id}">Editar</button>
+        <button class="btn btn-sm btn-ghost" data-toggle="${p.id}">${disponivel ? "Esgotar" : "Disponível"}</button>
+        <button class="btn btn-sm btn-danger" data-excluir="${p.id}">Excluir</button>
+      </div>
+    </div>`;
+}
+
+function ligarEventosLinhasProduto(container){
+  container.querySelectorAll("[data-editar]").forEach(b => b.addEventListener("click", () => editarProduto(b.dataset.editar)));
+  container.querySelectorAll("[data-toggle]").forEach(b => b.addEventListener("click", () => alternarDisponibilidade(b.dataset.toggle)));
+  container.querySelectorAll("[data-excluir]").forEach(b => b.addEventListener("click", () => excluirProduto(b.dataset.excluir)));
+}
+
 function renderTabelaProdutos(){
-  const corpo = document.getElementById("tabela-produtos-corpo");
+  const container = document.getElementById("lista-organizar-produtos");
   const filtro = document.getElementById("filtro-produtos-admin").value.trim().toLowerCase();
-
-  const lista = produtos
-    .filter(p => !filtro || p.nome.toLowerCase().includes(filtro))
-    .sort((a,b) => (a.ordem||0) - (b.ordem||0));
-
   document.getElementById("produtos-vazio").style.display = produtos.length === 0 ? "block" : "none";
 
-  corpo.innerHTML = lista.map(p => {
-    const cat = categorias.find(c => c.id === p.categoriaId);
-    const disponivel = p.disponivel !== false;
+  // com busca ativa: lista simples e sem arrastar, pra não bagunçar a ordem real
+  if (filtro){
+    const lista = produtos
+      .filter(p => p.nome.toLowerCase().includes(filtro))
+      .sort((a,b) => (a.ordem||0) - (b.ordem||0));
+
+    container.innerHTML = `
+      <div class="aviso-busca-ativa">Buscando "${filtro}" — limpe a busca pra poder reordenar.</div>
+      ${lista.map(p => linhaProdutoHTML(p, false)).join("") || `<div class="lista-vazia">Nenhum produto encontrado.</div>`}
+    `;
+    ligarEventosLinhasProduto(container);
+    return;
+  }
+
+  // sem busca: agrupado por categoria, com arraste habilitado
+  const categoriasOrdenadas = [...categorias].sort((a,b) => (a.ordem||0) - (b.ordem||0));
+  const idsComCategoria = new Set(categorias.map(c => c.id));
+  const semCategoria = produtos.filter(p => !idsComCategoria.has(p.categoriaId)).sort((a,b) => (a.ordem||0) - (b.ordem||0));
+
+  let html = categoriasOrdenadas.map(cat => {
+    const itensCategoria = produtos
+      .filter(p => p.categoriaId === cat.id)
+      .sort((a,b) => (a.ordem||0) - (b.ordem||0));
     return `
-      <tr>
-        <td><img class="thumb" src="${p.imagemUrl || ""}" onerror="this.style.opacity=0.2" alt=""></td>
-        <td>${p.nome}${p.volume ? `<br><span style="color:var(--text-faint);font-size:0.72rem">${p.volume}</span>` : ""}</td>
-        <td>${cat ? cat.nome : "<em style='color:var(--text-faint)'>sem categoria</em>"}</td>
-        <td>${formatarReal(p.preco)}</td>
-        <td><span class="badge ${disponivel ? "badge-disponivel" : "badge-esgotado"}">${disponivel ? "Disponível" : "Esgotado"}</span></td>
-        <td>
-          <div class="acoes-tabela">
-            <button class="btn btn-sm btn-outline" data-editar="${p.id}">Editar</button>
-            <button class="btn btn-sm btn-ghost" data-toggle="${p.id}">${disponivel ? "Marcar esgotado" : "Marcar disponível"}</button>
-            <button class="btn btn-sm btn-danger" data-excluir="${p.id}">Excluir</button>
-          </div>
-        </td>
-      </tr>`;
+      <div class="bloco-categoria-admin arrastavel-item" data-id="${cat.id}">
+        <div class="bloco-categoria-topo">
+          <span class="arrastar-handle" title="Arrastar categoria">⠿</span>
+          <strong>${cat.nome}</strong>
+          <span class="bloco-categoria-contagem">${itensCategoria.length} produto(s)</span>
+        </div>
+        <div class="lista-produtos-categoria" data-categoria-id="${cat.id}">
+          ${itensCategoria.map(p => linhaProdutoHTML(p, true)).join("") || `<div class="lista-vazia" style="padding:12px">Nenhum produto nesta categoria ainda.</div>`}
+        </div>
+      </div>`;
   }).join("");
 
-  corpo.querySelectorAll("[data-editar]").forEach(b => b.addEventListener("click", () => editarProduto(b.dataset.editar)));
-  corpo.querySelectorAll("[data-toggle]").forEach(b => b.addEventListener("click", () => alternarDisponibilidade(b.dataset.toggle)));
-  corpo.querySelectorAll("[data-excluir]").forEach(b => b.addEventListener("click", () => excluirProduto(b.dataset.excluir)));
+  if (semCategoria.length){
+    html += `
+      <div class="bloco-categoria-admin">
+        <div class="bloco-categoria-topo"><span class="arrastar-handle-vazio"></span><strong>Sem categoria</strong></div>
+        <div class="lista-produtos-categoria" data-categoria-id="">
+          ${semCategoria.map(p => linhaProdutoHTML(p, true)).join("")}
+        </div>
+      </div>`;
+  }
+
+  container.innerHTML = html || `<div class="lista-vazia">Cadastre uma categoria e um produto pra começar.</div>`;
+
+  ligarEventosLinhasProduto(container);
+
+  // arrastar categorias inteiras (ordem das seções do cardápio)
+  ativarArrastar(container, (itensDom) => persistirOrdemCategorias(itensDom));
+
+  // arrastar produtos dentro de cada categoria
+  container.querySelectorAll(".lista-produtos-categoria").forEach(lista => {
+    ativarArrastar(lista, (itensDom) => persistirOrdemProdutos(itensDom));
+  });
 }
 
 document.getElementById("filtro-produtos-admin").addEventListener("input", renderTabelaProdutos);

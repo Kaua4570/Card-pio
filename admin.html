@@ -95,17 +95,14 @@
 
       <div class="painel">
         <h2>Produtos cadastrados</h2>
+        <p style="font-size:0.8rem; color:var(--text-muted); margin-top:-8px">
+          Arraste pelo ícone <strong>⠿</strong> para reordenar os produtos dentro de cada categoria,
+          ou arraste o cabeçalho da categoria para mudar a ordem das seções no cardápio.
+        </p>
         <div class="campo" style="max-width:320px">
           <input type="text" id="filtro-produtos-admin" placeholder="Buscar produto...">
         </div>
-        <div class="tabela-wrap">
-          <table class="tabela-admin">
-            <thead>
-              <tr><th></th><th>Nome</th><th>Categoria</th><th>Preço</th><th>Status</th><th>Ações</th></tr>
-            </thead>
-            <tbody id="tabela-produtos-corpo"></tbody>
-          </table>
-        </div>
+        <div id="lista-organizar-produtos"></div>
         <div id="produtos-vazio" class="lista-vazia" style="display:none">Nenhum produto cadastrado ainda.</div>
       </div>
     </section>
@@ -143,6 +140,7 @@
 
       <div class="painel">
         <h2>Categorias</h2>
+        <p style="font-size:0.8rem; color:var(--text-muted); margin-top:-8px">Arraste pelo ícone ⠿ para mudar a ordem em que as categorias aparecem no cardápio.</p>
         <div id="lista-categorias-chips" style="margin-bottom:14px"></div>
         <form id="form-categoria" style="display:flex; gap:10px">
           <input type="text" id="nova-categoria" placeholder="Nome da nova categoria (ex: Tabacaria)" style="flex:1; background:var(--bg-input); border:1px solid var(--border-subtle); color:var(--text); padding:11px 13px; border-radius:10px;">

@@ -326,6 +326,37 @@ table.tabela-admin img.thumb{ width:38px; height:38px; border-radius:7px; object
 
 .lista-vazia{ text-align:center; color:var(--text-faint); padding:30px; font-size:0.88rem; }
 
+/* ---------------- Organizador arrastável (produtos + categorias) ---------------- */
+.bloco-categoria-admin{
+  background:var(--bg-elevated); border:1px solid var(--border-subtle); border-radius:12px;
+  margin-bottom:14px; overflow:hidden;
+}
+.bloco-categoria-topo{
+  display:flex; align-items:center; gap:10px; padding:12px 14px;
+  background:var(--bg-input); font-family:var(--font-display); font-size:1rem; color:var(--gold-bright);
+}
+.bloco-categoria-contagem{ margin-left:auto; font-size:0.72rem; color:var(--text-faint); font-weight:600; font-family:var(--font-body); }
+.lista-produtos-categoria{ padding:6px; min-height:14px; }
+.linha-produto-admin{
+  display:flex; align-items:center; gap:10px; padding:9px 8px; border-radius:8px;
+  background:var(--bg-card); margin-bottom:6px; border:1px solid transparent;
+}
+.linha-produto-admin:last-child{ margin-bottom:0; }
+.linha-produto-info{ flex:1; min-width:0; }
+.linha-produto-nome{ font-weight:700; font-size:0.86rem; }
+.linha-produto-meta{ font-size:0.74rem; color:var(--text-faint); display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-top:3px; }
+
+.arrastar-handle{
+  cursor:grab; font-size:1.3rem; color:var(--text-faint); padding:4px 6px;
+  touch-action:none; user-select:none; flex-shrink:0; line-height:1;
+}
+.arrastar-handle:active{ cursor:grabbing; color:var(--gold-bright); }
+.arrastar-handle-vazio{ width:20px; flex-shrink:0; }
+.arrastavel-item.arrastando{
+  opacity:0.55; border-color:var(--gold) !important; box-shadow:0 4px 14px rgba(0,0,0,0.5);
+}
+.aviso-busca-ativa{ font-size:0.78rem; color:var(--text-faint); margin-bottom:10px; font-style:italic; }
+
 /* ---------------- Comandas (pedidos) ---------------- */
 .pedidos-grid{ display:grid; grid-template-columns:repeat(auto-fill,minmax(280px,1fr)); gap:14px; }
 .comanda{ background:var(--bg-card); border:1px solid var(--border-subtle); border-left:4px solid var(--gold); border-radius:var(--radius-md); padding:16px; }
@@ -359,7 +390,10 @@ table.tabela-admin img.thumb{ width:38px; height:38px; border-radius:7px; object
 .switch input:checked + .switch-trilho{ background:var(--gold-soft); border-color:var(--gold); }
 .switch input:checked + .switch-trilho::before{ transform:translateX(21px); background:var(--gold-bright); }
 
-.categoria-chip-edit{ display:inline-flex; align-items:center; gap:8px; background:var(--bg-input); border:1px solid var(--border-subtle); border-radius:999px; padding:6px 8px 6px 14px; font-size:0.82rem; font-weight:600; margin:4px 6px 4px 0; }
-.categoria-chip-edit button{ background:var(--danger); color:#fff; border:none; width:19px; height:19px; border-radius:50%; font-size:0.7rem; line-height:1; }
+.linha-categoria-config{
+  display:flex; align-items:center; gap:10px; background:var(--bg-input); border:1px solid var(--border-subtle);
+  border-radius:10px; padding:9px 12px; margin-bottom:8px;
+}
+.linha-categoria-nome{ flex:1; font-weight:600; font-size:0.88rem; }
 
 .rodape-nota{ text-align:center; font-size:0.72rem; color:var(--text-faint); padding:24px 16px 8px; }
