@@ -361,21 +361,27 @@ async function persistirOrdemCategorias(itensDom){
 function linhaProdutoHTML(p, comArraste){
   const cat = categorias.find(c => c.id === p.categoriaId);
   const disponivel = p.disponivel !== false;
+  const visivel = p.visivel !== false;
   return `
     <div class="linha-produto-admin arrastavel-item" data-id="${p.id}">
-      ${comArraste ? `<span class="arrastar-handle" title="Arrastar produto">⠿</span>` : `<span class="arrastar-handle-vazio"></span>`}
-      <img class="thumb" src="${p.imagemUrl || ""}" onerror="this.style.opacity=0.2" alt="">
-      <div class="linha-produto-info">
-        <div class="linha-produto-nome">${p.nome}</div>
-        <div class="linha-produto-meta">
-          <span>${cat ? cat.nome : "sem categoria"}</span> • <span>${formatarReal(p.preco)}</span>
-          <span class="badge ${disponivel ? "badge-disponivel" : "badge-esgotado"}">${disponivel ? "Disponível" : "Esgotado"}</span>
+      <div class="linha-produto-topo">
+        ${comArraste ? `<span class="arrastar-handle" title="Arrastar produto">⠿</span>` : `<span class="arrastar-handle-vazio"></span>`}
+        <img class="thumb" src="${p.imagemUrl || ""}" onerror="this.style.opacity=0.2" alt="">
+        <div class="linha-produto-info">
+          <div class="linha-produto-nome">${p.nome}</div>
+          <div class="linha-produto-preco">${formatarReal(p.preco)}</div>
+          <div class="linha-produto-badges">
+            <span class="badge badge-categoria">${cat ? cat.nome : "sem categoria"}</span>
+            ${!disponivel ? `<span class="badge badge-esgotado">Esgotada</span>` : ""}
+            ${!visivel ? `<span class="badge badge-oculto">Oculta no cardápio</span>` : ""}
+          </div>
         </div>
       </div>
-      <div class="acoes-tabela">
-        <button class="btn btn-sm btn-outline" data-editar="${p.id}">Editar</button>
-        <button class="btn btn-sm btn-ghost" data-toggle="${p.id}">${disponivel ? "Esgotar" : "Disponível"}</button>
-        <button class="btn btn-sm btn-danger" data-excluir="${p.id}">Excluir</button>
+      <div class="linha-produto-acoes">
+        <button class="icone-acao" data-toggle-visivel="${p.id}" title="${visivel ? "Ocultar do cardápio" : "Mostrar no cardápio"}">${visivel ? "👁️" : "🙈"}</button>
+        <button class="icone-acao" data-editar="${p.id}" title="Editar produto">✏️</button>
+        <button class="icone-acao icone-perigo" data-excluir="${p.id}" title="Excluir produto">🗑️</button>
+        <button class="pilula-esgotado ${disponivel ? "" : "ativa"}" data-toggle="${p.id}">${disponivel ? "Marcar esgotada" : "Esgotada"}</button>
       </div>
     </div>`;
 }
@@ -384,6 +390,18 @@ function ligarEventosLinhasProduto(container){
   container.querySelectorAll("[data-editar]").forEach(b => b.addEventListener("click", () => editarProduto(b.dataset.editar)));
   container.querySelectorAll("[data-toggle]").forEach(b => b.addEventListener("click", () => alternarDisponibilidade(b.dataset.toggle)));
   container.querySelectorAll("[data-excluir]").forEach(b => b.addEventListener("click", () => excluirProduto(b.dataset.excluir)));
+  container.querySelectorAll("[data-toggle-visivel]").forEach(b => b.addEventListener("click", () => alternarVisibilidade(b.dataset.toggleVisivel)));
+}
+
+async function alternarVisibilidade(id){
+  const p = produtos.find(x => x.id === id);
+  if (!p) return;
+  try{
+    await updateDoc(doc(db, COL_PRODUTOS, id), { visivel: !(p.visivel !== false) });
+  } catch(err){
+    console.error(err);
+    mostrarToast("Erro ao atualizar a visibilidade do produto.", true);
+  }
 }
 
 function renderTabelaProdutos(){

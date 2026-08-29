@@ -314,14 +314,11 @@ a{ color:inherit; }
 .upload-foto-preview{ width:56px; height:56px; border-radius:8px; object-fit:cover; background:var(--bg); flex-shrink:0; }
 .upload-foto-texto{ font-size:0.8rem; color:var(--text-muted); }
 
-.tabela-wrap{ overflow-x:auto; }
-table.tabela-admin{ width:100%; border-collapse:collapse; font-size:0.85rem; min-width:640px; }
-table.tabela-admin th{ text-align:left; color:var(--text-faint); font-size:0.72rem; text-transform:uppercase; letter-spacing:0.5px; padding:8px 10px; border-bottom:1px solid var(--border-subtle); }
-table.tabela-admin td{ padding:10px; border-bottom:1px solid var(--border-subtle); vertical-align:middle; }
-table.tabela-admin img.thumb{ width:38px; height:38px; border-radius:7px; object-fit:cover; }
-.badge{ display:inline-block; padding:3px 10px; border-radius:999px; font-size:0.7rem; font-weight:800; letter-spacing:0.3px; }
+.badge{ display:inline-block; padding:3px 10px; border-radius:999px; font-size:0.68rem; font-weight:800; letter-spacing:0.3px; }
 .badge-disponivel{ background:rgba(67,160,71,0.15); color:#6FCB74; }
 .badge-esgotado{ background:rgba(229,83,61,0.15); color:#F08272; }
+.badge-oculto{ background:rgba(168,168,160,0.18); color:var(--text-muted); }
+.badge-categoria{ background:var(--bg-input); color:var(--text-faint); }
 .acoes-tabela{ display:flex; gap:6px; flex-wrap:wrap; }
 
 .lista-vazia{ text-align:center; color:var(--text-faint); padding:30px; font-size:0.88rem; }
@@ -338,13 +335,29 @@ table.tabela-admin img.thumb{ width:38px; height:38px; border-radius:7px; object
 .bloco-categoria-contagem{ margin-left:auto; font-size:0.72rem; color:var(--text-faint); font-weight:600; font-family:var(--font-body); }
 .lista-produtos-categoria{ padding:6px; min-height:14px; }
 .linha-produto-admin{
-  display:flex; align-items:center; gap:10px; padding:9px 8px; border-radius:8px;
-  background:var(--bg-card); margin-bottom:6px; border:1px solid transparent;
+  display:flex; flex-direction:column; gap:9px; padding:10px; border-radius:10px;
+  background:var(--bg-card); margin-bottom:8px; border:1px solid transparent;
 }
 .linha-produto-admin:last-child{ margin-bottom:0; }
+.linha-produto-topo{ display:flex; align-items:center; gap:10px; }
+.thumb{ width:60px; height:60px; border-radius:10px; object-fit:cover; background:var(--bg-input); flex-shrink:0; }
 .linha-produto-info{ flex:1; min-width:0; }
-.linha-produto-nome{ font-weight:700; font-size:0.86rem; }
-.linha-produto-meta{ font-size:0.74rem; color:var(--text-faint); display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-top:3px; }
+.linha-produto-nome{ font-weight:700; font-size:0.9rem; line-height:1.25; }
+.linha-produto-preco{ font-family:var(--font-display); font-weight:700; color:var(--gold-bright); font-size:0.95rem; margin-top:2px; }
+.linha-produto-badges{ display:flex; gap:6px; margin-top:5px; flex-wrap:wrap; }
+
+.linha-produto-acoes{ display:flex; align-items:center; gap:8px; }
+.icone-acao{
+  width:36px; height:36px; border-radius:9px; background:var(--bg-input); border:1px solid var(--border-subtle);
+  font-size:1.05rem; display:flex; align-items:center; justify-content:center; flex-shrink:0;
+}
+.icone-acao:active{ transform:scale(0.94); }
+.icone-acao.icone-perigo:active{ background:rgba(229,83,61,0.15); border-color:var(--danger); }
+.pilula-esgotado{
+  margin-left:auto; padding:0 14px; height:36px; border-radius:999px; font-size:0.76rem; font-weight:800;
+  border:1.5px solid var(--border-subtle); background:var(--bg-input); color:var(--text-muted); white-space:nowrap;
+}
+.pilula-esgotado.ativa{ border-color:var(--danger); color:#F08272; background:rgba(229,83,61,0.12); }
 
 .arrastar-handle{
   cursor:grab; font-size:1.3rem; color:var(--text-faint); padding:4px 6px;

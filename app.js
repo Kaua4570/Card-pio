@@ -134,6 +134,7 @@ function renderProdutos(){
   categorias.forEach(cat => {
     const itensCategoria = produtos
       .filter(p => p.categoriaId === cat.id)
+      .filter(p => p.visivel !== false)
       .filter(p => !busca || normalizar(p.nome).includes(busca))
       .sort((a,b) => (a.ordem||0) - (b.ordem||0));
 
