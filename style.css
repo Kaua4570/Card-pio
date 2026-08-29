@@ -360,13 +360,14 @@ a{ color:inherit; }
 .pilula-esgotado.ativa{ border-color:var(--danger); color:#F08272; background:rgba(229,83,61,0.12); }
 
 .arrastar-handle{
-  cursor:grab; font-size:1.3rem; color:var(--text-faint); padding:4px 6px;
+  cursor:grab; font-size:1.3rem; color:var(--text-faint); padding:8px 10px;
   touch-action:none; user-select:none; flex-shrink:0; line-height:1;
 }
 .arrastar-handle:active{ cursor:grabbing; color:var(--gold-bright); }
-.arrastar-handle-vazio{ width:20px; flex-shrink:0; }
+.arrastar-handle-vazio{ width:40px; flex-shrink:0; }
+.arrastavel-item{ position:relative; transition:transform .15s ease; }
 .arrastavel-item.arrastando{
-  opacity:0.55; border-color:var(--gold) !important; box-shadow:0 4px 14px rgba(0,0,0,0.5);
+  transition:none; opacity:0.92; border-color:var(--gold) !important; box-shadow:0 10px 24px rgba(0,0,0,0.55);
 }
 .aviso-busca-ativa{ font-size:0.78rem; color:var(--text-faint); margin-bottom:10px; font-style:italic; }
 

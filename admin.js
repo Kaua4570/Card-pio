@@ -291,48 +291,73 @@ document.getElementById("btn-cancelar-edicao").addEventListener("click", resetFo
 // os itens que podem ser arrastados, cada um contendo um ".arrastar-handle".
 // aoSoltar(itensEmOrdemDom) é chamado ao final do arraste, com os elementos
 // já na nova ordem visual — quem chama decide o que persistir.
+//
+// O item "gruda" no dedo/mouse (translateY) e só troca de lugar com o
+// vizinho imediatamente acima/abaixo quando o centro dele ultrapassa o
+// centro do vizinho — nunca compara com a lista toda de uma vez, que era
+// o que fazia o item pular direto pro topo/fim ao mínimo movimento.
 function ativarArrastar(container, aoSoltar){
-  let itemArrastando = null;
+  let item = null;
+  let startY = 0;
 
-  function pegarItens(){
-    return Array.from(container.querySelectorAll(':scope > .arrastavel-item'));
+  function ehItem(el){
+    return el && el.classList && el.classList.contains("arrastavel-item");
   }
 
   function aoMover(e){
-    if (!itemArrastando) return;
-    const y = e.clientY;
-    for (const outro of pegarItens()){
-      if (outro === itemArrastando) continue;
-      const rect = outro.getBoundingClientRect();
-      const meio = rect.top + rect.height / 2;
-      if (y < meio && outro.previousElementSibling !== itemArrastando){
-        container.insertBefore(itemArrastando, outro);
-        break;
+    if (!item) return;
+    e.preventDefault();
+
+    const delta = e.clientY - startY;
+    item.style.transform = `translateY(${delta}px)`;
+
+    const rectItem = item.getBoundingClientRect();
+    const centroItem = rectItem.top + rectItem.height / 2;
+
+    const proximo = item.nextElementSibling;
+    if (ehItem(proximo)){
+      const rectProx = proximo.getBoundingClientRect();
+      if (centroItem > rectProx.top + rectProx.height / 2){
+        container.insertBefore(proximo, item);
+        startY = e.clientY;
+        item.style.transform = "translateY(0px)";
+        return;
       }
-      if (y > meio && outro.nextElementSibling !== itemArrastando){
-        container.insertBefore(itemArrastando, outro.nextSibling);
-        break;
+    }
+
+    const anterior = item.previousElementSibling;
+    if (ehItem(anterior)){
+      const rectAnt = anterior.getBoundingClientRect();
+      if (centroItem < rectAnt.top + rectAnt.height / 2){
+        container.insertBefore(item, anterior);
+        startY = e.clientY;
+        item.style.transform = "translateY(0px)";
       }
     }
   }
 
   function aoFinalizar(){
-    if (!itemArrastando) return;
-    itemArrastando.classList.remove("arrastando");
-    const item = itemArrastando;
-    itemArrastando = null;
+    if (!item) return;
+    item.style.transform = "";
+    item.style.zIndex = "";
+    item.classList.remove("arrastando");
+    const itemFinal = item;
+    item = null;
     document.removeEventListener("pointermove", aoMover);
     document.removeEventListener("pointerup", aoFinalizar);
     document.removeEventListener("pointercancel", aoFinalizar);
-    aoSoltar(pegarItens(), item);
+    aoSoltar(Array.from(container.querySelectorAll(':scope > .arrastavel-item')), itemFinal);
   }
 
   container.querySelectorAll(':scope > .arrastavel-item .arrastar-handle').forEach(handle => {
     handle.addEventListener("pointerdown", (e) => {
       e.preventDefault();
-      itemArrastando = handle.closest(".arrastavel-item");
-      itemArrastando.classList.add("arrastando");
-      document.addEventListener("pointermove", aoMover);
+      item = handle.closest(".arrastavel-item");
+      startY = e.clientY;
+      item.classList.add("arrastando");
+      item.style.zIndex = "50";
+      try{ handle.setPointerCapture(e.pointerId); } catch(err){ /* ignora se não suportado */ }
+      document.addEventListener("pointermove", aoMover, { passive: false });
       document.addEventListener("pointerup", aoFinalizar);
       document.addEventListener("pointercancel", aoFinalizar);
     });
