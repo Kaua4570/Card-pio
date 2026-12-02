@@ -7,6 +7,8 @@ import {
   onSnapshot, query, orderBy, serverTimestamp
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
+import { esc } from "./entrega.js";
+
 // ---------------- Estado ----------------
 let categorias = [];
 let produtos = [];
@@ -226,6 +228,10 @@ document.getElementById("form-produto").addEventListener("submit", async (e) => 
   const preco = parseFloat(document.getElementById("produto-preco").value);
   const volume = document.getElementById("produto-volume").value.trim();
   const disponivel = document.getElementById("produto-disponivel").value === "true";
+  const temPopup = document.getElementById("produto-popup").value === "true";
+  const opcoesPreco = document.getElementById("produto-opcoes").value
+    .split(";").map(v => parseFloat(v.trim().replace(",", "."))).filter(v => v > 0);
+  if (temPopup && !opcoesPreco.length) return mostrarToast("Informe os valores do pop-up.", true);
 
   if (!nome || !categoriaId || isNaN(preco)){
     return mostrarToast("Preencha nome, categoria e preço.", true);
@@ -249,7 +255,7 @@ document.getElementById("form-produto").addEventListener("submit", async (e) => 
     }
 
     const dadosProduto = {
-      nome, categoriaId, preco, volume, disponivel,
+      nome, categoriaId, preco, volume, disponivel, temPopup, opcoesPreco,
       imagemUrl: imagemUrl || ""
     };
 
@@ -506,6 +512,8 @@ function editarProduto(id){
   document.getElementById("produto-preco").value = p.preco || "";
   document.getElementById("produto-volume").value = p.volume || "";
   document.getElementById("produto-disponivel").value = p.disponivel !== false ? "true" : "false";
+  document.getElementById("produto-popup").value = String(p.temPopup === true);
+  document.getElementById("produto-opcoes").value = p.opcoesPreco?.length ? p.opcoesPreco.join("; ") : "10; 15; 20; 25";
 
   const preview = document.getElementById("preview-foto");
   if (p.imagemUrl){
@@ -572,6 +580,7 @@ function listenPedidos(){
     }
     pedidos = snap.docs.map(d => ({ id: d.id, ...d.data() }));
     renderPedidos();
+    renderRota();
     primeiraCargaPedidos = false;
   }, (err) => console.error("Erro pedidos:", err));
 }
@@ -587,22 +596,24 @@ function renderPedidos(){
     const hora = p.criadoEm?.toDate ? p.criadoEm.toDate().toLocaleString("pt-BR") : "agora";
     const statusClasse = "status-" + (p.status || "Pendente").toLowerCase().replace(/\s+/g,"-").replace("saiu-para-entrega","entrega").replace("em-preparo","preparo");
     const itensHtml = (p.itens || []).map(it =>
-      `<div class="comanda-item-linha"><span>${it.qtd}x ${it.nome}</span><span>${formatarReal(it.preco * it.qtd)}</span></div>`
+      `<div class="comanda-item-linha"><span>${esc(it.qtd)}x ${esc(it.nome)}</span><span>${formatarReal(it.preco * it.qtd)}</span></div>`
     ).join("");
 
     return `
       <div class="comanda ${statusClasse}" data-id="${p.id}">
         <div class="comanda-topo">
           <div>
-            <div class="comanda-cliente">${p.cliente || "Cliente"}</div>
+            <div class="comanda-cliente">${p.numeroPedido ? "#" + esc(p.numeroPedido) + " · " : ""}${esc(p.cliente || "Cliente")}</div>
             <div class="comanda-hora">${hora}</div>
           </div>
         </div>
-        <div class="comanda-info-linha">📍 ${p.endereco || "-"}</div>
-        <div class="comanda-info-linha">💳 ${p.pagamento || "-"}${p.troco ? ` (troco p/ ${p.troco})` : ""}</div>
+        <div class="comanda-info-linha">📍 ${esc(p.endereco || "-")}</div>
+        ${p.telefone ? `<div class="comanda-info-linha">📞 ${esc(p.telefone)}</div>` : ""}
+        ${p.taxaEntrega ? `<div class="comanda-info-linha">🛵 Taxa de entrega: ${formatarReal(p.taxaEntrega)}</div>` : ""}
+        <div class="comanda-info-linha">💳 ${esc(p.pagamento || "-")}${p.troco ? ` (troco p/ ${esc(p.troco)})` : ""}</div>
         <div class="comanda-itens">${itensHtml}</div>
         <div class="comanda-total"><span>Total</span><span>${formatarReal(p.total)}</span></div>
-        ${p.observacoes ? `<div class="comanda-obs">Obs: ${p.observacoes}</div>` : ""}
+        ${p.observacoes ? `<div class="comanda-obs">Obs: ${esc(p.observacoes)}</div>` : ""}
         <div class="comanda-acoes">
           <select data-status-id="${p.id}">
             ${ORDEM_STATUS.map(s => `<option value="${s}" ${p.status === s ? "selected" : ""}>${s}</option>`).join("")}
@@ -632,6 +643,7 @@ function listenConfigLoja(){
     const cfg = snap.data();
     document.getElementById("toggle-loja-aberta").checked = cfg.aberta !== false;
     document.getElementById("config-whatsapp").value = cfg.whatsapp || "";
+    preencherEntrega(cfg);
   }, (err) => console.error("Erro config loja:", err));
 }
 
@@ -645,6 +657,129 @@ document.getElementById("btn-salvar-config").addEventListener("click", async () 
     console.error(err);
     mostrarToast("Erro ao salvar configurações.", true);
   }
+});
+
+// ============================================================
+// ENTREGA E PIX
+// ============================================================
+let ultimaEntregaSalva = "";
+function preencherEntrega(cfg){
+  const loc = cfg.lojaLocalizacao;
+  const valores = {
+    "config-pix": cfg.chavePix || "",
+    "config-loja-loc": loc ? `${loc.lat}, ${loc.lng}` : "",
+    "config-faixas": (cfg.faixasEntrega || []).map(f => `${String(f.ateKm).replace(".", ",")} = ${f.preco.toFixed(2).replace(".", ",")}`).join("\n"),
+    "config-minima": cfg.taxaMinima || "",
+    "config-taxa-zero": String(cfg.taxaZeroAtiva === true)
+  };
+  // a config também muda a cada pedido (numeração); não apaga o que está sendo digitado
+  const assinatura = JSON.stringify(valores);
+  if (assinatura === ultimaEntregaSalva) return;
+  ultimaEntregaSalva = assinatura;
+  Object.entries(valores).forEach(([id, v]) => document.getElementById(id).value = v);
+}
+
+document.getElementById("btn-loja-gps").addEventListener("click", () => {
+  if (!navigator.geolocation) return mostrarToast("Seu navegador não suporta localização.", true);
+  navigator.geolocation.getCurrentPosition(pos => {
+    document.getElementById("config-loja-loc").value = `${pos.coords.latitude}, ${pos.coords.longitude}`;
+    mostrarToast("Localização capturada. Agora toque em Salvar.");
+  }, () => mostrarToast("Não foi possível obter sua localização.", true), { timeout: 8000 });
+});
+
+document.getElementById("btn-salvar-entrega").addEventListener("click", async () => {
+  const valor = id => document.getElementById(id).value.trim();
+  const numero = t => parseFloat(t.trim().replace(",", "."));
+
+  let lojaLocalizacao = null;
+  if (valor("config-loja-loc")){
+    const [lat, lng] = valor("config-loja-loc").split(/\s*[,;]\s*/).map(numero);
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) return mostrarToast("Localização inválida. Use: latitude, longitude", true);
+    lojaLocalizacao = { lat, lng };
+  }
+  const faixasEntrega = [];
+  for (const linha of valor("config-faixas").split("\n").filter(l => l.trim())){
+    const [ateKm, preco] = linha.split("=").map(t => numero(t || ""));
+    if (!(ateKm > 0) || !(preco >= 0)) return mostrarToast(`Faixa inválida: ${linha}`, true);
+    faixasEntrega.push({ ateKm, preco });
+  }
+  try{
+    await setDoc(doc(db, "config", "loja"), {
+      chavePix: valor("config-pix"), lojaLocalizacao, faixasEntrega,
+      taxaMinima: numero(valor("config-minima")) || 0,
+      taxaZeroAtiva: valor("config-taxa-zero") === "true"
+    }, { merge: true });
+    mostrarToast("Entrega e Pix salvos!");
+  } catch(err){
+    console.error(err);
+    mostrarToast("Erro ao salvar.", true);
+  }
+});
+
+// ============================================================
+// MOTOBOY — rota de entregas
+// ============================================================
+function linkCliente(telefone){
+  let n = String(telefone).replace(/\D/g, "");
+  if (n.length <= 11) n = "55" + n;
+  return `https://wa.me/${n}?text=${encodeURIComponent("Sou entregador do Disk Dourado, estou indo no seu endereço 🛵")}`;
+}
+
+function renderRota(){
+  const rota = pedidos.filter(p => p.emRota && !p.entregueEm && p.status !== "Cancelado");
+  const hoje = new Date().toDateString();
+  const entregues = pedidos.filter(p => p.entregueEm && new Date(p.entregueEm).toDateString() === hoje);
+  const taxas = entregues.reduce((s, p) => s + (Number(p.taxaEntrega) || 0), 0);
+  document.getElementById("rota-taxas").textContent = `💰 Taxas de hoje: ${formatarReal(taxas)} (${entregues.length} entrega(s))`;
+
+  const lista = document.getElementById("rota-lista");
+  lista.innerHTML = rota.map(p => {
+    const loc = p.localizacao;
+    const mapa = loc ? `https://www.google.com/maps/dir/?api=1&destination=${Number(loc.lat)},${Number(loc.lng)}` : "";
+    return `
+      <div class="comanda">
+        <div class="comanda-cliente">#${esc(p.numeroPedido)} · ${esc(p.cliente)}</div>
+        <div class="comanda-info-linha">📞 ${esc(p.telefone || "-")}</div>
+        <div class="comanda-info-linha">📍 ${esc(p.endereco)}${p.distanciaKm ? ` · ${Number(p.distanciaKm).toFixed(1)} km` : ""}</div>
+        <div class="comanda-itens">${(p.itens || []).map(it => `<div>${esc(it.qtd)}x ${esc(it.nome)}</div>`).join("")}</div>
+        ${p.observacoes ? `<div class="comanda-obs">Obs: ${esc(p.observacoes)}</div>` : ""}
+        <div class="comanda-info-linha">💳 ${esc(p.pagamento)}${p.pagamento === "Dinheiro" ? ` · ${p.troco ? "troco para " + esc(p.troco) : "sem troco"}` : ""}</div>
+        <div class="comanda-total"><span>Total</span><span>${formatarReal(p.total)}</span></div>
+        <div class="rota-acoes">
+          ${mapa ? `<a class="btn btn-outline btn-sm" href="${mapa}" target="_blank" rel="noopener">🗺️ Google Maps</a>` : ""}
+          ${p.telefone ? `<a class="btn btn-outline btn-sm" href="${linkCliente(p.telefone)}" target="_blank" rel="noopener">💬 WhatsApp</a>` : ""}
+          <button class="btn btn-gold btn-sm" data-entregue="${p.id}">✅ Entregue</button>
+        </div>
+      </div>`;
+  }).join("") || `<div class="lista-vazia">Nenhum pedido na rota. Toque no + e digite o número do pedido.</div>`;
+
+  lista.querySelectorAll("[data-entregue]").forEach(b => b.addEventListener("click", async () => {
+    try{
+      await updateDoc(doc(db, COL_PEDIDOS, b.dataset.entregue), { status: "Finalizado", entregueEm: new Date().toISOString() });
+      mostrarToast("Pedido marcado como entregue!");
+    } catch(err){ console.error(err); mostrarToast("Erro ao atualizar o pedido.", true); }
+  }));
+}
+
+document.getElementById("rota-mais").addEventListener("click", () => {
+  const f = document.getElementById("form-rota");
+  f.style.display = f.style.display === "none" ? "" : "none";
+});
+
+document.getElementById("form-rota").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const input = document.getElementById("rota-numero");
+  const numero = parseInt(input.value.replace("#", ""), 10);
+  const p = pedidos.find(x => x.numeroPedido === numero); // lista já vem do mais novo pro mais antigo
+  if (!p) return mostrarToast("Pedido não encontrado.", true);
+  if (p.tipoEntrega !== "Entrega") return mostrarToast(`Pedido #${numero} não é uma entrega.`, true);
+  if (p.entregueEm || p.status === "Finalizado" || p.status === "Cancelado") return mostrarToast(`Pedido #${numero} já foi encerrado.`, true);
+  try{
+    await updateDoc(doc(db, COL_PEDIDOS, p.id), { emRota: true, status: "Saiu para Entrega" });
+    input.value = "";
+    document.getElementById("form-rota").style.display = "none";
+    mostrarToast(`Pedido #${numero} adicionado à rota!`);
+  } catch(err){ console.error(err); mostrarToast("Erro ao adicionar à rota.", true); }
 });
 
 // ============================================================

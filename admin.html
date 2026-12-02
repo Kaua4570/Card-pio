@@ -41,6 +41,7 @@
   <nav class="admin-tabs">
     <button class="admin-tab ativa" data-aba="produtos">📦 Produtos</button>
     <button class="admin-tab" data-aba="comandas">🧾 Comandas <span id="badge-pendentes"></span></button>
+    <button class="admin-tab" data-aba="motoboy">🛵 Motoboy</button>
     <button class="admin-tab" data-aba="config">⚙️ Configurações</button>
   </nav>
 
@@ -85,6 +86,17 @@
                 <option value="false">Esgotado</option>
               </select>
             </div>
+            <div class="campo">
+              <label for="produto-popup">Pop-up de opções (copo e gelo)</label>
+              <select id="produto-popup">
+                <option value="false">Não abrir</option>
+                <option value="true">Abrir pop-up</option>
+              </select>
+            </div>
+            <div class="campo campo-full">
+              <label for="produto-opcoes">Valores do pop-up (separados por ponto e vírgula)</label>
+              <input type="text" id="produto-opcoes" value="10; 15; 20; 25">
+            </div>
           </div>
           <div style="display:flex; gap:10px; margin-top:6px">
             <button type="submit" class="btn btn-gold" id="btn-salvar-produto">Salvar produto</button>
@@ -116,6 +128,22 @@
       </div>
     </section>
 
+    <!-- ===================== ABA MOTOBOY ===================== -->
+    <section class="admin-aba" id="aba-motoboy">
+      <div class="painel">
+        <div class="rota-topo">
+          <h2>🛵 Minha Rota</h2>
+          <button class="btn btn-gold" id="rota-mais" aria-label="Adicionar pedido">+</button>
+        </div>
+        <form id="form-rota" class="rota-form" style="display:none">
+          <input type="text" id="rota-numero" inputmode="numeric" placeholder="Número do pedido (ex: 427)">
+          <button type="submit" class="btn btn-gold btn-sm">Adicionar à rota</button>
+        </form>
+        <div class="rota-taxas" id="rota-taxas"></div>
+        <div class="pedidos-grid" id="rota-lista"></div>
+      </div>
+    </section>
+
     <!-- ===================== ABA CONFIGURAÇÕES ===================== -->
     <section class="admin-aba" id="aba-config">
 
@@ -136,6 +164,32 @@
           <input type="text" id="config-whatsapp" placeholder="Ex: 5511999999999 (DDI+DDD+número, só números)">
         </div>
         <button class="btn btn-gold btn-sm" id="btn-salvar-config" style="margin-top:6px">Salvar configurações</button>
+      </div>
+
+      <div class="painel">
+        <h2>Entrega e Pix</h2>
+        <div class="campo">
+          <label for="config-pix">Chave Pix da loja</label>
+          <input type="text" id="config-pix" placeholder="Telefone, e-mail, CPF ou chave aleatória">
+        </div>
+        <div class="campo">
+          <label for="config-loja-loc">Localização da loja (latitude, longitude)</label>
+          <input type="text" id="config-loja-loc" placeholder="-16.68690, -49.26480">
+          <button type="button" class="btn btn-ghost btn-sm" id="btn-loja-gps" style="margin-top:8px">📍 Usar minha localização atual (estando na loja)</button>
+        </div>
+        <div class="campo">
+          <label for="config-faixas">Taxas por distância (uma por linha: até km = preço)</label>
+          <textarea id="config-faixas" placeholder="2 = 5,00&#10;5 = 8,00&#10;10 = 12,00"></textarea>
+        </div>
+        <div class="campo">
+          <label for="config-minima">Taxa mínima (R$)</label>
+          <input type="number" id="config-minima" step="0.01" min="0">
+        </div>
+        <div class="campo">
+          <label for="config-taxa-zero">Taxa de entrega zero</label>
+          <select id="config-taxa-zero"><option value="false">Desligada</option><option value="true">Ligada</option></select>
+        </div>
+        <button class="btn btn-gold btn-sm" id="btn-salvar-entrega">Salvar entrega e Pix</button>
       </div>
 
       <div class="painel">

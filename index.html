@@ -64,27 +64,53 @@
     <button class="drawer-fechar" data-fechar-drawer="drawer-checkout">✕</button>
   </div>
   <div class="drawer-corpo">
-    <form id="form-checkout">
+    <form id="form-checkout" novalidate>
+      <div class="etapa-topo">
+        <button type="button" class="btn btn-ghost btn-sm" id="etapa-voltar">← Voltar</button>
+        <span id="etapa-contador"></span>
+      </div>
+      <div class="etapa" data-etapa="tipo" hidden>
+      <div class="campo">
+        <label>Como você vai receber?*</label>
+        <div class="radio-grupo" id="grupo-tipo">
+          <label class="radio-opcao"><input type="radio" name="tipo" value="Retirada">🏠 Retirada</label>
+          <label class="radio-opcao"><input type="radio" name="tipo" value="Entrega">🛵 Entrega</label>
+        </div>
+      </div>
+      </div>
+      <div class="etapa" data-etapa="endereco" hidden>
+      <div id="campos-entrega">
+        <div class="campo">
+          <button type="button" class="btn btn-outline btn-block" id="btn-localizacao">📍 Usar minha localização</button>
+        </div>
+        <div class="campo"><label for="cli-bairro">Bairro*</label><input type="text" id="cli-bairro" placeholder="Seu bairro"></div>
+        <div class="campo"><label for="cli-rua">Rua*</label><input type="text" id="cli-rua" placeholder="Sua rua"></div>
+        <div class="campo"><label for="cli-complemento">Quadra / Lote / Número da casa*</label><input type="text" id="cli-complemento" placeholder="Digite aqui (não preenche sozinho)"></div>
+        <div class="info-entrega" id="info-entrega"></div>
+      </div>
+      <button type="button" class="btn btn-gold btn-block" data-continuar>Continuar →</button>
+      </div>
+      <div class="etapa" data-etapa="dados" hidden>
       <div class="campo">
         <label for="cli-nome">Seu nome*</label>
         <input type="text" id="cli-nome" required placeholder="Como podemos te chamar?">
       </div>
-
       <div class="campo">
-        <label>Retirada no balcão*</label>
-        <label class="checkbox-confirma" for="confirma-retirada">
-          <input type="checkbox" id="confirma-retirada" required>
-          <span>Confirmo que vou retirar meu pedido no balcão da loja</span>
-        </label>
+        <label for="cli-telefone">Seu telefone (WhatsApp)*</label>
+        <input type="tel" id="cli-telefone" required inputmode="numeric" maxlength="16" placeholder="(00) 90000-0000">
       </div>
-
+      <button type="button" class="btn btn-gold btn-block" data-continuar>Continuar →</button>
+      </div>
+      <div class="etapa" data-etapa="pagamento" hidden>
       <div class="campo">
         <label>Forma de pagamento*</label>
-        <div class="radio-grupo" id="grupo-pagamento">
-          <label class="radio-opcao selecionada"><input type="radio" name="pagamento" value="PIX" checked>PIX</label>
-          <label class="radio-opcao"><input type="radio" name="pagamento" value="Cartão">Cartão</label>
-          <label class="radio-opcao"><input type="radio" name="pagamento" value="Dinheiro">Dinheiro</label>
-        </div>
+        <div class="radio-grupo" id="grupo-pagamento"></div>
+      </div>
+
+      <div class="campo" id="campo-pix" style="display:none">
+        <label>Chave Pix da loja</label>
+        <div class="pix-chave" id="pix-chave"></div>
+        <button type="button" class="btn btn-ghost btn-sm" data-copiar-pix>Copiar chave</button>
       </div>
 
       <div class="campo" id="campo-troco" style="display:none">
@@ -96,13 +122,55 @@
         <label for="cli-obs">Observações</label>
         <textarea id="cli-obs" placeholder="Ex: gelo extra, sem embalagem, campainha quebrada..."></textarea>
       </div>
-
       <div class="carrinho-total-linha"><span>Total do pedido</span><span id="checkout-total">R$ 0,00</span></div>
-
       <button type="submit" class="btn btn-gold btn-block" id="btn-enviar-pedido">
-        <span id="btn-enviar-texto">Enviar pedido pelo WhatsApp</span>
+        <span id="btn-enviar-texto">Finalizar pedido</span>
       </button>
+      </div>
     </form>
+  </div>
+</section>
+
+<!-- ===================== POP-UP DE OPÇÕES (COPÃO) ===================== -->
+<section class="drawer" id="drawer-opcoes" aria-label="Escolher opções">
+  <div class="drawer-header">
+    <h2 id="opcoes-nome"></h2>
+    <button class="drawer-fechar" data-fechar-drawer="drawer-opcoes">✕</button>
+  </div>
+  <div class="drawer-corpo">
+    <img class="opcoes-foto" id="opcoes-foto" alt="">
+    <div class="campo">
+      <label>Escolha o valor do copo*</label>
+      <div class="radio-grupo opcoes-precos" id="opcoes-precos"></div>
+    </div>
+    <div class="campo">
+      <label for="opcoes-obs">Por favor, escreva qual copo e o gelo que você quer*</label>
+      <textarea id="opcoes-obs" maxlength="200" placeholder="Ex: Red Label, gelo de coco"></textarea>
+    </div>
+  </div>
+  <div class="drawer-rodape opcoes-rodape">
+    <div class="qtd-seletor">
+      <button type="button" id="opcoes-menos" aria-label="Diminuir">−</button>
+      <span id="opcoes-qtd">1</span>
+      <button type="button" id="opcoes-mais" aria-label="Aumentar">+</button>
+    </div>
+    <button type="button" class="btn btn-gold" id="opcoes-adicionar">Adicionar ao carrinho</button>
+  </div>
+</section>
+
+<section class="drawer" id="drawer-pronto" aria-label="Pedido enviado">
+  <div class="drawer-header">
+    <h2>Pedido <span id="pronto-numero"></span></h2>
+    <button class="drawer-fechar" data-fechar-drawer="drawer-pronto">✕</button>
+  </div>
+  <div class="drawer-corpo">
+    <p id="pronto-texto"></p>
+    <div class="campo" id="pronto-pix" style="display:none">
+      <label>Chave Pix da loja</label>
+      <div class="pix-chave" id="pronto-pix-chave"></div>
+      <button type="button" class="btn btn-ghost btn-sm" data-copiar-pix>Copiar chave</button>
+    </div>
+    <a class="btn btn-gold btn-block" id="pronto-whatsapp" target="_blank" rel="noopener">Enviar pedido pelo WhatsApp</a>
   </div>
 </section>
 

@@ -411,3 +411,24 @@ a{ color:inherit; }
 .linha-categoria-nome{ flex:1; font-weight:600; font-size:0.88rem; }
 
 .rodape-nota{ text-align:center; font-size:0.72rem; color:var(--text-faint); padding:24px 16px 8px; }
+
+/* ---------- Pop-up de opções ---------- */
+.opcoes-foto{ display:block; width:100%; max-height:38vh; object-fit:contain; border-radius:var(--radius-md); margin-bottom:14px; }
+.opcoes-precos{ flex-wrap:wrap; }
+.opcoes-precos .radio-opcao{ flex:1 1 40%; }
+.opcoes-rodape{ display:flex; align-items:center; gap:12px; }
+.opcoes-rodape .qtd-seletor button{ width:40px; height:44px; }
+.opcoes-rodape .btn{ flex:1; }
+
+/* ---------- Entrega e rota ---------- */
+.info-entrega{ margin-bottom:14px; font-size:0.85rem; font-weight:700; color:var(--gold-bright); }
+.pix-chave{ background:var(--bg-input); border-radius:10px; padding:12px; margin-bottom:8px; word-break:break-all; user-select:all; }
+a.btn{ text-decoration:none; text-align:center; display:inline-block; }
+.rota-topo{ display:flex; justify-content:space-between; align-items:center; }
+.rota-form{ display:flex; gap:8px; margin-bottom:12px; }
+.rota-form input{ flex:1; min-width:0; background:var(--bg-input); border:1px solid var(--border-subtle); color:var(--text); padding:11px 13px; border-radius:10px; }
+.rota-taxas{ margin:8px 0 14px; font-weight:700; color:var(--gold-bright); }
+.rota-acoes{ display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; }
+
+.etapa-topo{ display:flex; justify-content:space-between; align-items:center; margin-bottom:12px; font-size:0.78rem; font-weight:700; color:var(--text-muted); }
+.etapa[hidden]{ display:none; }

@@ -3,13 +3,17 @@
 // ============================================================
 import { db, WHATSAPP_LOJA_PADRAO, COL_PRODUTOS, COL_CATEGORIAS, COL_PEDIDOS } from "./firebase-config.js";
 import {
-  collection, doc, onSnapshot, query, orderBy, addDoc, getDoc, serverTimestamp
+  collection, doc, onSnapshot, query, orderBy, addDoc, getDoc, serverTimestamp, runTransaction
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
+import { calcularDistanciaKm, calcularTaxa, esc } from "./entrega.js";
+
 // ---------------- Estado ----------------
+let configLoja = {};
+let localizacaoCliente = null; // {lat, lng}
 let categorias = [];   // [{id, nome, ordem}]
 let produtos   = [];   // [{id, nome, categoriaId, preco, volume, imagemUrl, disponivel, ordem}]
-let carrinho   = {};   // { produtoId: { produto, qtd } }
+let carrinho   = {};   // { chave: { produto, qtd, preco, nome } }
 let termoBusca = "";
 let whatsappLoja = WHATSAPP_LOJA_PADRAO;
 
@@ -76,6 +80,8 @@ onSnapshot(collection(db, COL_PRODUTOS), (snap) => {
 onSnapshot(doc(db, "config", "loja"), (snap) => {
   if (!snap.exists()) return;
   const cfg = snap.data();
+  configLoja = cfg;
+  atualizarCheckout();
   whatsappLoja = cfg.whatsapp || WHATSAPP_LOJA_PADRAO;
   const aberta = cfg.aberta !== false;
   elStatusLoja.classList.toggle("aberta", aberta);
@@ -152,7 +158,7 @@ function renderProdutos(){
 
   elCategoriasBox.innerHTML = totalVisiveis > 0
     ? htmlFinal
-    : `<p class="sem-resultados">Nenhum produto encontrado para "${termoBusca}".</p>`;
+    : `<p class="sem-resultados">Nenhum produto encontrado para "${esc(termoBusca)}".</p>`;
 
   // religa observers e eventos
   document.querySelectorAll(".categoria-secao").forEach(sec => observadorSecoes.observe(sec));
@@ -161,7 +167,8 @@ function renderProdutos(){
 
 function cardProdutoHTML(p){
   const disponivel = p.disponivel !== false;
-  const qtdAtual = carrinho[p.id]?.qtd || 0;
+  // produtos com pop-up sempre mostram o "+", pois cada copo pode ser diferente
+  const qtdAtual = precosPopup(p).length ? 0 : (carrinho[p.id]?.qtd || 0);
   return `
     <div class="card-produto ${disponivel ? "" : "esgotado"}" data-id="${p.id}">
       <img class="card-produto-foto" src="${p.imagemUrl || ""}" alt="${p.nome}" loading="lazy"
@@ -169,7 +176,7 @@ function cardProdutoHTML(p){
       <div class="card-produto-info">
         <div class="card-produto-nome">${p.nome}</div>
         ${p.volume ? `<div class="card-produto-vol">${p.volume}</div>` : ""}
-        <div class="card-produto-preco">${formatarReal(p.preco)}</div>
+        <div class="card-produto-preco">${precosPopup(p).length ? "A partir de " + formatarReal(Math.min(...precosPopup(p))) : formatarReal(p.preco)}</div>
         ${!disponivel ? `<div class="card-produto-esgotado-tag">ESGOTADO</div>` : `
         <div class="card-produto-acao">
           ${qtdAtual > 0 ? `
@@ -191,7 +198,7 @@ function ligarEventosCards(){
     if (!produto) return;
 
     card.querySelectorAll('[data-acao="adicionar"]').forEach(b =>
-      b.addEventListener("click", () => alterarQtd(produto, 1)));
+      b.addEventListener("click", () => precosPopup(produto).length ? abrirOpcoes(produto) : alterarQtd(produto, 1)));
     card.querySelectorAll('[data-acao="mais"]').forEach(b =>
       b.addEventListener("click", () => alterarQtd(produto, 1)));
     card.querySelectorAll('[data-acao="menos"]').forEach(b =>
@@ -206,14 +213,75 @@ function alterarQtd(produto, delta){
   const atual = carrinho[produto.id]?.qtd || 0;
   const nova = Math.max(0, atual + delta);
   if (nova === 0) delete carrinho[produto.id];
-  else carrinho[produto.id] = { produto, qtd: nova };
+  else carrinho[produto.id] = { produto, qtd: nova, preco: Number(produto.preco), nome: produto.nome };
 
   renderProdutos();
   atualizarUICarrinho();
 }
 
+// ---------------- Pop-up de opções ----------------
+function precosPopup(p){
+  return p.temPopup ? (p.opcoesPreco || []).map(Number).filter(v => v > 0) : [];
+}
+
+let opcoes = { produto: null, qtd: 1 };
+const elOpcoesObs = document.getElementById("opcoes-obs");
+
+function abrirOpcoes(produto){
+  opcoes = { produto, qtd: 1 };
+  document.getElementById("opcoes-nome").textContent = produto.nome;
+  const foto = document.getElementById("opcoes-foto");
+  foto.src = produto.imagemUrl || "";
+  foto.style.display = produto.imagemUrl ? "" : "none";
+  document.getElementById("opcoes-precos").innerHTML = precosPopup(produto).map(v =>
+    `<label class="radio-opcao"><input type="radio" name="opcao-preco" value="${v}">${formatarReal(v)}</label>`
+  ).join("");
+  elOpcoesObs.value = "";
+  document.getElementById("opcoes-qtd").textContent = 1;
+  abrirDrawer("drawer-opcoes");
+}
+
+document.getElementById("opcoes-precos").addEventListener("change", (e) => {
+  e.currentTarget.querySelectorAll(".radio-opcao").forEach(op =>
+    op.classList.toggle("selecionada", op.contains(e.target)));
+});
+function mudarQtdOpcoes(delta){
+  opcoes.qtd = Math.max(1, opcoes.qtd + delta);
+  document.getElementById("opcoes-qtd").textContent = opcoes.qtd;
+}
+document.getElementById("opcoes-menos").addEventListener("click", () => mudarQtdOpcoes(-1));
+document.getElementById("opcoes-mais").addEventListener("click", () => mudarQtdOpcoes(1));
+
+document.getElementById("opcoes-adicionar").addEventListener("click", () => {
+  const marcado = document.querySelector('input[name="opcao-preco"]:checked');
+  if (!marcado) return mostrarToast("Escolha o valor do copo.", true);
+  // tira < e > para o texto do cliente nunca virar HTML no carrinho ou no painel
+  const obs = elOpcoesObs.value.replace(/[<>]/g, "").trim();
+  if (!obs) return mostrarToast("Escreva qual copo e o gelo que você quer.", true);
+
+  const { produto, qtd } = opcoes;
+  const preco = Number(marcado.value);
+  const chave = JSON.stringify([produto.id, preco, obs]);
+  carrinho[chave] = {
+    produto, preco,
+    qtd: (carrinho[chave]?.qtd || 0) + qtd,
+    nome: `${produto.nome} ${formatarReal(preco)} (${obs})`
+  };
+  fecharTodosDrawers();
+  atualizarUICarrinho();
+  mostrarToast("Adicionado ao carrinho!");
+});
+
+function mudarItem(chave, delta){
+  const item = carrinho[chave];
+  item.qtd += delta;
+  if (item.qtd <= 0) delete carrinho[chave];
+  renderProdutos();
+  atualizarUICarrinho();
+}
+
 function totalCarrinho(){
-  return Object.values(carrinho).reduce((soma, it) => soma + it.qtd * Number(it.produto.preco), 0);
+  return Object.values(carrinho).reduce((soma, it) => soma + it.qtd * it.preco, 0);
 }
 function qtdTotalCarrinho(){
   return Object.values(carrinho).reduce((soma, it) => soma + it.qtd, 0);
@@ -227,19 +295,19 @@ function atualizarUICarrinho(){
   elCarrinhoQtd.textContent = qtd;
   elCarrinhoTotalBadge.textContent = formatarReal(total);
   elDrawerTotal.textContent = formatarReal(total);
-  elCheckoutTotal.textContent = formatarReal(total);
+  atualizarCheckout();
 
   if (qtd === 0){
     elListaItensCarrinho.innerHTML = `<div class="carrinho-vazio">Seu carrinho está vazio.<br>Adicione produtos para continuar 🍻</div>`;
     return;
   }
 
-  elListaItensCarrinho.innerHTML = Object.values(carrinho).map(({produto, qtd}) => `
-    <div class="item-carrinho" data-id="${produto.id}">
+  elListaItensCarrinho.innerHTML = Object.entries(carrinho).map(([chave, {produto, qtd, preco, nome}], i) => `
+    <div class="item-carrinho" data-i="${i}">
       <img class="item-carrinho-foto" src="${produto.imagemUrl || ""}" alt="" onerror="this.style.opacity='0.3'">
       <div class="item-carrinho-info">
-        <div class="item-carrinho-nome">${produto.nome}</div>
-        <div class="item-carrinho-preco">${formatarReal(produto.preco)} un.</div>
+        <div class="item-carrinho-nome">${esc(nome)}</div>
+        <div class="item-carrinho-preco">${formatarReal(preco)} un.</div>
       </div>
       <div class="item-carrinho-qtd">
         <button data-acao="menos">−</button>
@@ -250,12 +318,12 @@ function atualizarUICarrinho(){
     </div>
   `).join("");
 
+  const chaves = Object.keys(carrinho);
   elListaItensCarrinho.querySelectorAll(".item-carrinho").forEach(el => {
-    const id = el.dataset.id;
-    const produto = carrinho[id].produto;
-    el.querySelector('[data-acao="mais"]').addEventListener("click", () => alterarQtd(produto, 1));
-    el.querySelector('[data-acao="menos"]').addEventListener("click", () => alterarQtd(produto, -1));
-    el.querySelector('[data-acao="remover"]').addEventListener("click", () => { delete carrinho[id]; renderProdutos(); atualizarUICarrinho(); });
+    const chave = chaves[el.dataset.i];
+    el.querySelector('[data-acao="mais"]').addEventListener("click", () => mudarItem(chave, 1));
+    el.querySelector('[data-acao="menos"]').addEventListener("click", () => mudarItem(chave, -1));
+    el.querySelector('[data-acao="remover"]').addEventListener("click", () => mudarItem(chave, -carrinho[chave].qtd));
   });
 }
 
@@ -275,96 +343,233 @@ elBusca.addEventListener("input", (e) => {
 });
 
 // ============================================================
-// FORMULÁRIO DE CHECKOUT — interações visuais
+// CHECKOUT — retirada ou entrega
 // ============================================================
-document.querySelectorAll('#grupo-pagamento input').forEach(radio => {
-  radio.addEventListener("change", () => {
-    radio.closest(".radio-grupo").querySelectorAll(".radio-opcao").forEach(op => op.classList.remove("selecionada"));
-    radio.closest(".radio-opcao").classList.add("selecionada");
-    document.getElementById("campo-troco").style.display = radio.value === "Dinheiro" ? "" : "none";
-  });
+const campo = (id) => document.getElementById(id);
+const marcado = (nome) => document.querySelector(`input[name="${nome}"]:checked`)?.value;
+
+// [valor salvo no pedido, texto do botão]
+const PAGAMENTOS = {
+  Retirada: [["PIX","📱 Pix"], ["Pagar no balcão","🏪 Pagar no balcão"]],
+  Entrega:  [["PIX","📱 Pix"], ["Dinheiro","💵 Dinheiro"], ["Cartão","💳 Cartão"]]
+};
+
+function dadosEntrega(){
+  const loja = configLoja.lojaLocalizacao;
+  if (marcado("tipo") !== "Entrega" || !loja || !localizacaoCliente) return null;
+  const km = calcularDistanciaKm(loja.lat, loja.lng, localizacaoCliente.lat, localizacaoCliente.lng);
+  return { km, taxa: calcularTaxa(km, configLoja) };
+}
+
+function montarPagamentos(){
+  const lista = PAGAMENTOS[marcado("tipo") || "Retirada"];
+  const atual = lista.some(([v]) => v === marcado("pagamento")) ? marcado("pagamento") : "PIX";
+  campo("grupo-pagamento").innerHTML = lista.map(([v, texto]) =>
+    `<label class="radio-opcao ${v === atual ? "selecionada" : ""}"><input type="radio" name="pagamento" value="${v}" ${v === atual ? "checked" : ""}>${texto}</label>`
+  ).join("");
+}
+
+function atualizarCheckout(){
+  const entrega = marcado("tipo") === "Entrega";
+
+  const dados = dadosEntrega();
+  campo("info-entrega").textContent = !entrega ? "" :
+    !configLoja.lojaLocalizacao ? "⚠️ A entrega está indisponível no momento. Fale com a loja ou escolha retirada." :
+    dados ? `Distância: ${dados.km.toFixed(1)} km · Taxa de entrega: ${formatarReal(dados.taxa)}` :
+    "Toque em “Usar minha localização” para calcular a taxa.";
+
+  const pagamento = marcado("pagamento");
+  campo("campo-pix").style.display = pagamento === "PIX" && configLoja.chavePix ? "" : "none";
+  campo("pix-chave").textContent = configLoja.chavePix || "";
+  campo("campo-troco").style.display = pagamento === "Dinheiro" ? "" : "none";
+  elCheckoutTotal.textContent = formatarReal(totalCarrinho() + (dados?.taxa || 0));
+}
+
+function marcarSelecionadas(){
+  document.querySelectorAll("#form-checkout .radio-opcao").forEach(op =>
+    op.classList.toggle("selecionada", op.querySelector("input").checked));
+}
+// ---------------- Etapas ----------------
+let etapaAtual = "tipo";
+const etapas = () => marcado("tipo") === "Entrega"
+  ? ["tipo","endereco","dados","pagamento"]
+  : ["tipo","dados","pagamento"];
+
+function mostrarEtapa(nome){
+  etapaAtual = nome;
+  document.querySelectorAll(".etapa").forEach(el => el.hidden = el.dataset.etapa !== nome);
+  const i = etapas().indexOf(nome);
+  campo("etapa-voltar").style.visibility = i > 0 ? "visible" : "hidden";
+  campo("etapa-contador").textContent = i > 0 ? `Etapa ${i + 1} de ${etapas().length}` : "";
+  document.querySelector("#drawer-checkout .drawer-corpo").scrollTop = 0;
+}
+
+// devolve a mensagem do que falta na etapa (ou "" se está tudo certo)
+function faltaNaEtapa(nome){
+  const vazio = id => !campo(id).value.trim();
+  if (nome === "tipo" && !marcado("tipo")) return "Escolha retirada ou entrega.";
+  if (nome === "endereco"){
+    if (!dadosEntrega()) return "Marque sua localização para calcular a entrega.";
+    if (["cli-bairro","cli-rua","cli-complemento"].some(vazio)) return "Preencha bairro, rua e número da casa.";
+  }
+  if (nome === "dados"){
+    if (vazio("cli-nome")) return "Por favor, informe seu nome.";
+    if (campo("cli-telefone").value.replace(/\D/g, "").length < 10) return "Informe o telefone com DDD.";
+  }
+  return "";
+}
+
+function avancar(){
+  const falta = faltaNaEtapa(etapaAtual);
+  if (falta) return mostrarToast(falta, true);
+  mostrarEtapa(etapas()[etapas().indexOf(etapaAtual) + 1]);
+}
+
+// tocar em Retirada ou Entrega já pula para a próxima etapa
+document.querySelectorAll('input[name="tipo"]').forEach(r => r.addEventListener("click", () => {
+  montarPagamentos();
+  marcarSelecionadas();
+  atualizarCheckout();
+  avancar();
+}));
+document.querySelectorAll("[data-continuar]").forEach(b => b.addEventListener("click", avancar));
+campo("etapa-voltar").addEventListener("click", () => mostrarEtapa(etapas()[etapas().indexOf(etapaAtual) - 1]));
+mostrarEtapa("tipo");
+campo("grupo-pagamento").addEventListener("change", () => { marcarSelecionadas(); atualizarCheckout(); });
+montarPagamentos();
+
+document.querySelectorAll("[data-copiar-pix]").forEach(btn => btn.addEventListener("click", () => {
+  navigator.clipboard.writeText(configLoja.chavePix || "")
+    .then(() => mostrarToast("Chave Pix copiada!"))
+    .catch(() => mostrarToast("Não deu para copiar. Selecione a chave e copie.", true));
+}));
+
+campo("btn-localizacao").addEventListener("click", (e) => {
+  const btn = e.currentTarget;
+  if (!navigator.geolocation) return mostrarToast("Seu navegador não suporta localização.", true);
+  btn.textContent = "Localizando...";
+  navigator.geolocation.getCurrentPosition(async (pos) => {
+    localizacaoCliente = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+    btn.textContent = "✅ Localização capturada";
+    atualizarCheckout();
+    // tenta preencher rua e bairro (OpenStreetMap); se falhar, o cliente digita
+    try{
+      const r = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${localizacaoCliente.lat}&lon=${localizacaoCliente.lng}&zoom=18&addressdetails=1`);
+      const end = (await r.json()).address || {};
+      campo("cli-rua").value = end.road || end.pedestrian || campo("cli-rua").value;
+      campo("cli-bairro").value = end.suburb || end.neighbourhood || end.village || end.city_district || campo("cli-bairro").value;
+    } catch(err){ console.warn("Endereço automático indisponível", err); }
+  }, () => {
+    btn.textContent = "📍 Usar minha localização";
+    mostrarToast("Não foi possível obter sua localização.", true);
+  }, { timeout: 8000 });
 });
 
 // ============================================================
 // ENVIO DO PEDIDO
 // ============================================================
-document.getElementById("form-checkout").addEventListener("submit", async (e) => {
-  e.preventDefault();
+// número de 3 dígitos, sem repetir entre os últimos 200 pedidos
+async function proximoNumero(){
+  const ref = doc(db, "config", "loja");
+  return runTransaction(db, async (tx) => {
+    const snap = await tx.get(ref);
+    const usados = (snap.exists() && snap.data().numerosUsados) || [];
+    let n;
+    do { n = Math.floor(Math.random() * 900) + 100; } while (usados.includes(n));
+    tx.set(ref, { numerosUsados: [...usados.slice(-199), n] }, { merge: true });
+    return n;
+  });
+}
 
-  const nome = document.getElementById("cli-nome").value.trim();
-  const pagamento = document.querySelector('input[name="pagamento"]:checked').value;
-  const troco = document.getElementById("cli-troco").value.trim();
-  const obs = document.getElementById("cli-obs").value.trim();
+campo("form-checkout").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const form = e.target;
+  if (etapaAtual !== "pagamento") return avancar(); // tecla Enter nas etapas anteriores
+
+  const nome = campo("cli-nome").value.trim();
+  const telefone = campo("cli-telefone").value.trim();
+  const tipo = marcado("tipo");
+  const pagamento = marcado("pagamento");
+  const dados = dadosEntrega();
+  const endereco = ["cli-rua","cli-bairro","cli-complemento"].map(id => campo(id).value.trim()).filter(Boolean).join(", ");
 
   if (!nome) return mostrarToast("Por favor, informe seu nome.", true);
+  if (telefone.replace(/\D/g, "").length < 10) return mostrarToast("Informe o telefone com DDD.", true);
   if (qtdTotalCarrinho() === 0) return mostrarToast("Seu carrinho está vazio.", true);
+  if (tipo === "Entrega" && !dados) return mostrarToast("Marque sua localização para calcular a entrega.", true);
 
-  const itens = Object.values(carrinho).map(({produto, qtd}) => ({
-    produtoId: produto.id, nome: produto.nome, preco: Number(produto.preco), qtd
-  }));
-  const total = totalCarrinho();
+  const itens = Object.values(carrinho).map(({produto, qtd, preco, nome}) => ({ produtoId: produto.id, nome, preco, qtd }));
+  const taxa = dados?.taxa || 0;
 
-  const btn = document.getElementById("btn-enviar-pedido");
-  const btnTexto = document.getElementById("btn-enviar-texto");
+  const btn = campo("btn-enviar-pedido");
+  const btnTexto = campo("btn-enviar-texto");
   btn.disabled = true;
-  btnTexto.innerHTML = `<span class="spinner" style="width:16px;height:16px;display:inline-block;vertical-align:middle"></span> Enviando...`;
+  btnTexto.textContent = "Enviando...";
 
   const pedido = {
     cliente: nome,
-    tipoEntrega: "Retirada",
-    endereco: "Retirada no balcão",
+    telefone,
+    tipoEntrega: tipo,
+    endereco: tipo === "Entrega" ? endereco : "Retirada no balcão",
+    localizacao: tipo === "Entrega" ? localizacaoCliente : null,
+    distanciaKm: dados?.km ?? null,
+    taxaEntrega: taxa,
     pagamento,
-    troco: pagamento === "Dinheiro" ? troco : "",
-    observacoes: obs,
+    troco: pagamento === "Dinheiro" ? campo("cli-troco").value.trim() : "",
+    observacoes: campo("cli-obs").value.trim(),
     itens,
-    total,
+    total: totalCarrinho() + taxa,
     status: "Pendente",
     criadoEm: serverTimestamp()
   };
 
   try{
+    pedido.numeroPedido = await proximoNumero();
     await addDoc(collection(db, COL_PEDIDOS), pedido);
   } catch(err){
     console.error("Erro ao salvar pedido no Firebase:", err);
-    mostrarToast("Pedido não foi salvo no sistema, mas será enviado pelo WhatsApp.", true);
+    btn.disabled = false;
+    btnTexto.textContent = "Finalizar pedido";
+    return mostrarToast("Não foi possível enviar o pedido. Tente novamente.", true);
   }
 
-  enviarWhatsApp(pedido);
+  campo("pronto-numero").textContent = "#" + pedido.numeroPedido;
+  campo("pronto-texto").textContent = `Obrigado, ${nome}! Total: ${formatarReal(pedido.total)} (${pagamento}). Toque abaixo para mandar o pedido para a loja.`;
+  campo("pronto-pix").style.display = pagamento === "PIX" && configLoja.chavePix ? "" : "none";
+  campo("pronto-pix-chave").textContent = configLoja.chavePix || "";
+  campo("pronto-whatsapp").href = linkWhatsApp(pedido);
 
-  // reset
   carrinho = {};
-  e.target.reset();
-  document.getElementById("campo-troco").style.display = "none";
+  localizacaoCliente = null;
+  form.reset();
+  mostrarEtapa("tipo");
+  campo("btn-localizacao").textContent = "📍 Usar minha localização";
+  montarPagamentos();
+  marcarSelecionadas();
   renderProdutos();
   atualizarUICarrinho();
   fecharTodosDrawers();
-  mostrarToast("Pedido enviado! Finalize pelo WhatsApp 🍻");
+  abrirDrawer("drawer-pronto");
 
   btn.disabled = false;
-  btnTexto.textContent = "Enviar pedido pelo WhatsApp";
+  btnTexto.textContent = "Finalizar pedido";
 });
 
-function enviarWhatsApp(pedido){
-  const linhasItens = pedido.itens.map(it =>
-    `- ${it.qtd}x ${it.nome} (${formatarReal(it.preco * it.qtd)})`
-  ).join("\n");
-
-  let msg = "";
-  msg += `🍻 *NOVO PEDIDO - DISK DOURADO* 🍻\n`;
-  msg += `--------------------------------\n`;
-  msg += `*Cliente:* ${pedido.cliente}\n`;
-  msg += `*Entrega:* ${pedido.endereco}\n`;
-  msg += `*Pagamento:* ${pedido.pagamento}`;
-  if (pedido.pagamento === "Dinheiro" && pedido.troco) msg += ` (troco para ${pedido.troco})`;
-  msg += `\n--------------------------------\n`;
-  msg += `*ITENS:*\n${linhasItens}\n`;
-  msg += `--------------------------------\n`;
-  msg += `*TOTAL: ${formatarReal(pedido.total)}*\n`;
-  msg += `--------------------------------\n`;
-  if (pedido.observacoes) msg += `*Obs:* ${pedido.observacoes}`;
-
-  const url = `https://wa.me/${whatsappLoja}?text=${encodeURIComponent(msg)}`;
-  window.open(url, "_blank");
+function linkWhatsApp(p){
+  const linhas = [
+    `🍻 *PEDIDO #${p.numeroPedido} - DISK DOURADO* 🍻`,
+    `*Cliente:* ${p.cliente}`,
+    `*Telefone:* ${p.telefone}`,
+    `*${p.tipoEntrega}:* ${p.endereco}`,
+    p.localizacao ? `*Mapa:* https://www.google.com/maps/dir/?api=1&destination=${p.localizacao.lat},${p.localizacao.lng}` : "",
+    `*Pagamento:* ${p.pagamento}${p.troco ? ` (troco para ${p.troco})` : ""}`,
+    `*ITENS:*`,
+    ...p.itens.map(it => `- ${it.qtd}x ${it.nome} (${formatarReal(it.preco * it.qtd)})`),
+    p.tipoEntrega === "Entrega" ? `*Taxa de entrega:* ${formatarReal(p.taxaEntrega)}` : "",
+    `*TOTAL: ${formatarReal(p.total)}*`,
+    p.observacoes ? `*Obs:* ${p.observacoes}` : ""
+  ];
+  return `https://wa.me/${whatsappLoja}?text=${encodeURIComponent(linhas.filter(Boolean).join("\n"))}`;
 }
 
 // estado inicial da UI do carrinho
