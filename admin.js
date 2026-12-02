@@ -9,6 +9,11 @@ import {
 
 import { esc } from "./entrega.js";
 
+import { BEBIDAS_PADRAO, ENERGETICOS_PADRAO } from "./copao.js";
+
+document.getElementById("copao-bebidas").defaultValue = BEBIDAS_PADRAO;
+document.getElementById("copao-energeticos").defaultValue = ENERGETICOS_PADRAO;
+
 // ---------------- Estado ----------------
 let categorias = [];
 let produtos = [];
@@ -256,6 +261,10 @@ document.getElementById("form-produto").addEventListener("submit", async (e) => 
 
     const dadosProduto = {
       nome, categoriaId, preco, volume, disponivel, temPopup, opcoesPreco,
+      temCopao: document.getElementById("produto-popup").value === "copao",
+      copaoGelos: document.getElementById("copao-gelos").value.trim(),
+      copaoBebidas: document.getElementById("copao-bebidas").value.trim(),
+      copaoEnergeticos: document.getElementById("copao-energeticos").value.trim(),
       imagemUrl: imagemUrl || ""
     };
 
@@ -512,7 +521,10 @@ function editarProduto(id){
   document.getElementById("produto-preco").value = p.preco || "";
   document.getElementById("produto-volume").value = p.volume || "";
   document.getElementById("produto-disponivel").value = p.disponivel !== false ? "true" : "false";
-  document.getElementById("produto-popup").value = String(p.temPopup === true);
+  document.getElementById("produto-popup").value = p.temCopao ? "copao" : String(p.temPopup === true);
+  document.getElementById("copao-gelos").value = p.copaoGelos || "";
+  document.getElementById("copao-bebidas").value = p.copaoBebidas ?? BEBIDAS_PADRAO;
+  document.getElementById("copao-energeticos").value = p.copaoEnergeticos ?? ENERGETICOS_PADRAO;
   document.getElementById("produto-opcoes").value = p.opcoesPreco?.length ? p.opcoesPreco.join("; ") : "10; 15; 20; 25";
 
   const preview = document.getElementById("preview-foto");

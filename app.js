@@ -8,6 +8,8 @@ import {
 
 import { calcularDistanciaKm, calcularTaxa, esc } from "./entrega.js";
 
+import { montarCopao, lerBebidas } from "./copao.js";
+
 // ---------------- Estado ----------------
 let configLoja = {};
 let localizacaoCliente = null; // {lat, lng}
@@ -169,15 +171,16 @@ function cardProdutoHTML(p){
   const disponivel = p.disponivel !== false;
   // produtos com pop-up sempre mostram o "+", pois cada copo pode ser diferente
   const qtdAtual = precosPopup(p).length ? 0 : (carrinho[p.id]?.qtd || 0);
-  return `
+  const copao = disponivel && p.temCopao && lerBebidas(p.copaoBebidas).length > 0;
+  const html = `
     <div class="card-produto ${disponivel ? "" : "esgotado"}" data-id="${p.id}">
       <img class="card-produto-foto" src="${p.imagemUrl || ""}" alt="${p.nome}" loading="lazy"
            onerror="this.src='';this.style.opacity='0.4'">
       <div class="card-produto-info">
         <div class="card-produto-nome">${p.nome}</div>
         ${p.volume ? `<div class="card-produto-vol">${p.volume}</div>` : ""}
-        <div class="card-produto-preco">${precosPopup(p).length ? "A partir de " + formatarReal(Math.min(...precosPopup(p))) : formatarReal(p.preco)}</div>
-        ${!disponivel ? `<div class="card-produto-esgotado-tag">ESGOTADO</div>` : `
+        ${copao ? "" : `<div class="card-produto-preco">${precosPopup(p).length ? "A partir de " + formatarReal(Math.min(...precosPopup(p))) : formatarReal(p.preco)}</div>`}
+        ${!disponivel ? `<div class="card-produto-esgotado-tag">ESGOTADO</div>` : copao ? "" : `
         <div class="card-produto-acao">
           ${qtdAtual > 0 ? `
             <div class="qtd-seletor" data-qtd-id="${p.id}">
@@ -189,9 +192,20 @@ function cardProdutoHTML(p){
         </div>`}
       </div>
     </div>`;
+  // o copão ocupa a linha inteira: card à esquerda, escolhas à direita
+  return copao ? `<div class="copao-linha">${html}<div class="copao-painel" data-copao="${p.id}"></div></div>` : html;
 }
 
 function ligarEventosCards(){
+  document.querySelectorAll("[data-copao]").forEach(caixa => {
+    const produto = produtos.find(p => p.id === caixa.dataset.copao);
+    montarCopao(caixa, produto, (preco, detalhes) => {
+      const chave = JSON.stringify([produto.id, preco, detalhes]);
+      carrinho[chave] = { produto, preco, qtd: (carrinho[chave]?.qtd || 0) + 1, nome: `${produto.nome} (${detalhes})` };
+      atualizarUICarrinho();
+      mostrarToast("Copão adicionado ao carrinho!");
+    });
+  });
   document.querySelectorAll(".card-produto").forEach(card => {
     const id = card.dataset.id;
     const produto = produtos.find(p => p.id === id);
