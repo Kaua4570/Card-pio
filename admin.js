@@ -637,7 +637,11 @@ function renderPedidos(){
   grid.querySelectorAll("[data-status-id]").forEach(sel => {
     sel.addEventListener("change", async () => {
       try{
-        await updateDoc(doc(db, COL_PEDIDOS, sel.dataset.statusId), { status: sel.value });
+        await updateDoc(doc(db, COL_PEDIDOS, sel.dataset.statusId), {
+          status: sel.value,
+          finalizadoEm: ["Finalizado","Cancelado"].includes(sel.value) ? new Date().toISOString() : null,
+          ...(sel.value === "Finalizado" ? {} : { entregueEm: null })
+        });
       } catch(err){
         console.error(err);
         mostrarToast("Erro ao atualizar status do pedido.", true);
@@ -682,6 +686,7 @@ function preencherEntrega(cfg){
     "config-loja-loc": loc ? `${loc.lat}, ${loc.lng}` : "",
     "config-faixas": (cfg.faixasEntrega || []).map(f => `${String(f.ateKm).replace(".", ",")} = ${f.preco.toFixed(2).replace(".", ",")}`).join("\n"),
     "config-minima": cfg.taxaMinima || "",
+    "config-maxkm": cfg.distanciaMaxima || "",
     "config-taxa-zero": String(cfg.taxaZeroAtiva === true)
   };
   // a config também muda a cada pedido (numeração); não apaga o que está sendo digitado
@@ -719,6 +724,7 @@ document.getElementById("btn-salvar-entrega").addEventListener("click", async ()
     await setDoc(doc(db, "config", "loja"), {
       chavePix: valor("config-pix"), lojaLocalizacao, faixasEntrega,
       taxaMinima: numero(valor("config-minima")) || 0,
+      distanciaMaxima: numero(valor("config-maxkm")) || 0,
       taxaZeroAtiva: valor("config-taxa-zero") === "true"
     }, { merge: true });
     mostrarToast("Entrega e Pix salvos!");

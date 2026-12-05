@@ -450,3 +450,15 @@ a.btn{ text-decoration:none; text-align:center; display:inline-block; }
 .copao-adicionar{ flex:none; margin-top:auto; border:none; border-radius:18px; padding:10px; color:#fff; font-weight:800; background:linear-gradient(90deg,#ff3d9a,#ff9d1e); }
 .copao-voltar{ flex:none; background:none; border:none; color:#c9c2da; padding:5px; }
 .copao-adicionar + .copao-voltar{ margin-top:0; } .copao-op ~ .copao-voltar:last-child{ margin-top:auto; }
+
+/* ---------- Acompanhamento do pedido ---------- */
+.acompanhar-botao{ position:fixed; top:10px; right:10px; z-index:60; border:none; border-radius:999px; padding:10px 14px; font-weight:800; font-size:0.8rem;
+  color:#171204; background:linear-gradient(135deg,var(--gold-bright),var(--gold)); box-shadow:var(--shadow-card); }
+.acompanhar-painel{ position:fixed; top:56px; right:10px; z-index:60; width:min(250px,calc(100vw - 20px)); background:var(--bg-elevated);
+  border:1px solid var(--gold); border-radius:var(--radius-md); padding:14px; box-shadow:var(--shadow-card); font-size:0.85rem; }
+.acompanhar-botao[hidden], .acompanhar-painel[hidden]{ display:none; }
+.acompanhar-painel ol{ list-style:none; margin:10px 0 0; padding:0; }
+.acompanhar-painel li{ padding:6px 0; color:var(--text-faint); }
+.acompanhar-painel li::before{ content:"○ "; }
+.acompanhar-painel li.feito{ color:var(--text); } .acompanhar-painel li.feito::before{ content:"✓ "; color:#6FCB74; }
+.acompanhar-painel li.atual{ font-weight:800; color:var(--gold-bright); }

@@ -10,6 +10,8 @@ import { calcularDistanciaKm, calcularTaxa, esc } from "./entrega.js";
 
 import { montarCopao, lerBebidas } from "./copao.js";
 
+import { acompanharPedido } from "./acompanhar.js";
+
 // ---------------- Estado ----------------
 let configLoja = {};
 let localizacaoCliente = null; // {lat, lng}
@@ -368,6 +370,9 @@ const PAGAMENTOS = {
   Entrega:  [["PIX","📱 Pix"], ["Dinheiro","💵 Dinheiro"], ["Cartão","💳 Cartão"]]
 };
 
+const MSG_FORA_DA_AREA = "A distribuidora não está atuando com entrega para essa sua região.";
+const foraDaArea = (dados) => Boolean(dados) && configLoja.distanciaMaxima > 0 && dados.km > configLoja.distanciaMaxima;
+
 function dadosEntrega(){
   const loja = configLoja.lojaLocalizacao;
   if (marcado("tipo") !== "Entrega" || !loja || !localizacaoCliente) return null;
@@ -389,6 +394,7 @@ function atualizarCheckout(){
   const dados = dadosEntrega();
   campo("info-entrega").textContent = !entrega ? "" :
     !configLoja.lojaLocalizacao ? "⚠️ A entrega está indisponível no momento. Fale com a loja ou escolha retirada." :
+    foraDaArea(dados) ? `⚠️ ${MSG_FORA_DA_AREA}` :
     dados ? `Distância: ${dados.km.toFixed(1)} km · Taxa de entrega: ${formatarReal(dados.taxa)}` :
     "Toque em “Usar minha localização” para calcular a taxa.";
 
@@ -396,7 +402,7 @@ function atualizarCheckout(){
   campo("campo-pix").style.display = pagamento === "PIX" && configLoja.chavePix ? "" : "none";
   campo("pix-chave").textContent = configLoja.chavePix || "";
   campo("campo-troco").style.display = pagamento === "Dinheiro" ? "" : "none";
-  elCheckoutTotal.textContent = formatarReal(totalCarrinho() + (dados?.taxa || 0));
+  elCheckoutTotal.textContent = formatarReal(totalCarrinho() + (foraDaArea(dados) ? 0 : dados?.taxa || 0));
 }
 
 function marcarSelecionadas(){
@@ -424,6 +430,7 @@ function faltaNaEtapa(nome){
   if (nome === "tipo" && !marcado("tipo")) return "Escolha retirada ou entrega.";
   if (nome === "endereco"){
     if (!dadosEntrega()) return "Marque sua localização para calcular a entrega.";
+    if (foraDaArea(dadosEntrega())) return MSG_FORA_DA_AREA;
     if (["cli-bairro","cli-rua","cli-complemento"].some(vazio)) return "Preencha bairro, rua e número da casa.";
   }
   if (nome === "dados"){
@@ -466,6 +473,7 @@ campo("btn-localizacao").addEventListener("click", (e) => {
     localizacaoCliente = { lat: pos.coords.latitude, lng: pos.coords.longitude };
     btn.textContent = "✅ Localização capturada";
     atualizarCheckout();
+    if (foraDaArea(dadosEntrega())) mostrarToast(MSG_FORA_DA_AREA, true);
     // tenta preencher rua e bairro (OpenStreetMap); se falhar, o cliente digita
     try{
       const r = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${localizacaoCliente.lat}&lon=${localizacaoCliente.lng}&zoom=18&addressdetails=1`);
@@ -512,6 +520,8 @@ campo("form-checkout").addEventListener("submit", async (e) => {
   if (qtdTotalCarrinho() === 0) return mostrarToast("Seu carrinho está vazio.", true);
   if (tipo === "Entrega" && !dados) return mostrarToast("Marque sua localização para calcular a entrega.", true);
 
+  if (tipo === "Entrega" && foraDaArea(dados)) return mostrarToast(MSG_FORA_DA_AREA, true);
+
   const itens = Object.values(carrinho).map(({produto, qtd, preco, nome}) => ({ produtoId: produto.id, nome, preco, qtd }));
   const taxa = dados?.taxa || 0;
 
@@ -539,7 +549,8 @@ campo("form-checkout").addEventListener("submit", async (e) => {
 
   try{
     pedido.numeroPedido = await proximoNumero();
-    await addDoc(collection(db, COL_PEDIDOS), pedido);
+    const ref = await addDoc(collection(db, COL_PEDIDOS), pedido);
+    acompanharPedido(ref.id, pedido.numeroPedido, tipo);
   } catch(err){
     console.error("Erro ao salvar pedido no Firebase:", err);
     btn.disabled = false;
