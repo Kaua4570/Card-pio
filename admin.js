@@ -686,6 +686,7 @@ function preencherEntrega(cfg){
     "config-loja-loc": loc ? `${loc.lat}, ${loc.lng}` : "",
     "config-faixas": (cfg.faixasEntrega || []).map(f => `${String(f.ateKm).replace(".", ",")} = ${f.preco.toFixed(2).replace(".", ",")}`).join("\n"),
     "config-minima": cfg.taxaMinima || "",
+    "config-pedido-minimo": cfg.pedidoMinimo || "",
     "config-maxkm": cfg.distanciaMaxima || "",
     "config-taxa-zero": String(cfg.taxaZeroAtiva === true)
   };
@@ -724,6 +725,7 @@ document.getElementById("btn-salvar-entrega").addEventListener("click", async ()
     await setDoc(doc(db, "config", "loja"), {
       chavePix: valor("config-pix"), lojaLocalizacao, faixasEntrega,
       taxaMinima: numero(valor("config-minima")) || 0,
+      pedidoMinimo: numero(valor("config-pedido-minimo")) || 0,
       distanciaMaxima: numero(valor("config-maxkm")) || 0,
       taxaZeroAtiva: valor("config-taxa-zero") === "true"
     }, { merge: true });

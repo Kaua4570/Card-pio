@@ -347,6 +347,7 @@ elCarrinhoFlut.addEventListener("click", () => abrirDrawer("drawer-carrinho"));
 document.getElementById("btn-ir-checkout").addEventListener("click", () => {
   if (qtdTotalCarrinho() === 0) return mostrarToast("Seu carrinho está vazio.", true);
   fecharTodosDrawers();
+  mostrarEtapa("tipo");
   setTimeout(() => abrirDrawer("drawer-checkout"), 180);
 });
 
@@ -372,6 +373,13 @@ const PAGAMENTOS = {
 
 const MSG_FORA_DA_AREA = "A distribuidora não está atuando com entrega para essa sua região.";
 const foraDaArea = (dados) => Boolean(dados) && configLoja.distanciaMaxima > 0 && dados.km > configLoja.distanciaMaxima;
+
+// o mínimo vale só para entrega e conta os produtos, sem a taxa
+function faltaPedidoMinimo(){
+  const minimo = Number(configLoja.pedidoMinimo) || 0;
+  const falta = Math.round((minimo - totalCarrinho()) * 100) / 100;
+  return falta > 0 ? `Pedido mínimo para entrega: ${formatarReal(minimo)}. Faltam ${formatarReal(falta)}.` : "";
+}
 
 function dadosEntrega(){
   const loja = configLoja.lojaLocalizacao;
@@ -428,6 +436,7 @@ function mostrarEtapa(nome){
 function faltaNaEtapa(nome){
   const vazio = id => !campo(id).value.trim();
   if (nome === "tipo" && !marcado("tipo")) return "Escolha retirada ou entrega.";
+  if (nome === "tipo" && marcado("tipo") === "Entrega") return faltaPedidoMinimo();
   if (nome === "endereco"){
     if (!dadosEntrega()) return "Marque sua localização para calcular a entrega.";
     if (foraDaArea(dadosEntrega())) return MSG_FORA_DA_AREA;
@@ -521,6 +530,11 @@ campo("form-checkout").addEventListener("submit", async (e) => {
   if (tipo === "Entrega" && !dados) return mostrarToast("Marque sua localização para calcular a entrega.", true);
 
   if (tipo === "Entrega" && foraDaArea(dados)) return mostrarToast(MSG_FORA_DA_AREA, true);
+
+  if (tipo === "Entrega" && faltaPedidoMinimo()){
+    mostrarEtapa("tipo");
+    return mostrarToast(faltaPedidoMinimo(), true);
+  }
 
   const itens = Object.values(carrinho).map(({produto, qtd, preco, nome}) => ({ produtoId: produto.id, nome, preco, qtd }));
   const taxa = dados?.taxa || 0;
