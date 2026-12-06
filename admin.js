@@ -28,7 +28,7 @@ let primeiraCargaPedidos = true;
 // Redimensiona para no máximo 400x400 (mantendo proporção) e recomprime
 // como JPEG qualidade 0.75, retornando uma string Base64 (data URL) leve
 // o suficiente para caber direto num campo do Firestore.
-function comprimirImagem(file, maxLado = 400, qualidade = 0.75){
+function comprimirImagem(file, maxLado = 400, qualidade = 0.75, limiteChars = Infinity){
   return new Promise((resolve, reject) => {
     const leitor = new FileReader();
     leitor.onload = (evento) => {
@@ -45,7 +45,11 @@ function comprimirImagem(file, maxLado = 400, qualidade = 0.75){
         canvas.height = height;
         const ctx = canvas.getContext("2d");
         ctx.drawImage(img, 0, 0, width, height);
-        resolve(canvas.toDataURL("image/jpeg", qualidade));
+        ctx.imageSmoothingQuality = "high";
+        let q = qualidade, url = canvas.toDataURL("image/jpeg", q);
+        // o Firestore aceita ~1 MB por produto: baixa a qualidade só o necessário
+        while (url.length > limiteChars && q > 0.5){ q -= 0.05; url = canvas.toDataURL("image/jpeg", q); }
+        resolve(url);
       };
       img.onerror = () => reject(new Error("Não foi possível ler essa imagem."));
       img.src = evento.target.result;
@@ -213,7 +217,9 @@ document.getElementById("produto-foto").addEventListener("change", async (e) => 
 
   texto.textContent = "Otimizando imagem...";
   try{
-    fotoBase64Selecionada = await comprimirImagem(file);
+    // o cartaz do copão é lido de perto: mantém bem mais qualidade
+    const copao = document.getElementById("produto-popup").value === "copao";
+    fotoBase64Selecionada = copao ? await comprimirImagem(file, 1400, 0.9, 800000) : await comprimirImagem(file);
     preview.src = fotoBase64Selecionada;
     preview.style.display = "block";
     texto.textContent = `${file.name} (otimizada)`;
