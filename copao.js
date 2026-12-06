@@ -37,21 +37,21 @@ export function montarCopao(caixa, produto, aoAdicionar){
     const total = semEnergetico || e.etapa === 0 ? 3 : 4;
     const nomeLimpo = n => n.replace(/\s*\(sem energ[ée]tico\)/i, "");
     const opcao = (acao, valor, titulo, cor, sub = "", marcada = false) =>
-      `<button type="button" class="copao-op ${marcada ? "marcada" : ""}" style="--c:${cor}" data-acao="${acao}" data-valor="${esc(valor)}">${esc(titulo)}${sub ? `<small>${esc(sub)}</small>` : ""}</button>`;
+      `<button type="button" class="copao-op ${marcada ? "marcada" : ""}" style="--c:${cor}" data-acao="${acao}" data-valor="${esc(valor)}"><i></i><span>${esc(titulo)}${sub ? `<small>${esc(sub)}</small>` : ""}</span></button>`;
     const cor = CORES[(e.faixa || 0) % CORES.length];
     const energeticos = [{ nome: "Da casa", extra: 0 }, ...lerEnergeticos(produto.copaoEnergeticos)];
 
     let titulo, corpo;
     if (e.etapa === 0){
       titulo = "Qual copão?";
-      corpo = faixas.map((f, i) => opcao("faixa", i, real(f.preco), CORES[i % CORES.length], f.bebidas.map(nomeLimpo).join(", "))).join("");
+      corpo = faixas.map((f, i) => opcao("faixa", i, real(f.preco), CORES[i % CORES.length], `${f.bebidas.length} ${f.bebidas.length === 1 ? "opção" : "opções"}`)).join("");
     } else if (e.etapa === 1){
       titulo = "Qual bebida?";
       corpo = faixa.bebidas.map(b => opcao("bebida", b, nomeLimpo(b), cor)).join("");
     } else if (e.etapa === 2){
       titulo = "Qual gelo? 🧊";
       corpo = gelos.length
-        ? `<div class="copao-gelos">${gelos.map(g => opcao("gelo", g, g, "#7fe0ff")).join("")}</div>`
+        ? gelos.map(g => opcao("gelo", g, g, "#7fe0ff")).join("")
         : `<input type="text" class="copao-texto" maxlength="40" placeholder="Escreva o sabor" aria-label="Sabor do gelo">
            <button type="button" class="copao-adicionar" data-acao="gelo-texto">Continuar</button>`;
     } else {
@@ -64,7 +64,7 @@ export function montarCopao(caixa, produto, aoAdicionar){
     }
 
     caixa.innerHTML = `<div class="copao-rolagem">
-      <div class="copao-barra">${Array.from({ length: total }, (_, i) => `<i class="${i <= e.etapa ? "on" : ""}"></i>`).join("")}</div>
+      <em class="copao-etapa">Etapa ${e.etapa + 1} de ${total}</em>
       <h3>${titulo}</h3>${corpo}
       ${e.etapa ? `<button type="button" class="copao-voltar" data-acao="voltar">← Voltar</button>` : ""}
     </div>`;

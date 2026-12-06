@@ -180,7 +180,7 @@ function cardProdutoHTML(p){
            onerror="this.src='';this.style.opacity='0.4'">
       <div class="card-produto-info">
         <div class="card-produto-nome">${p.nome}</div>
-        ${p.volume ? `<div class="card-produto-vol">${p.volume}</div>` : ""}
+        ${p.volume && !copao ? `<div class="card-produto-vol">${p.volume}</div>` : ""}
         ${copao ? "" : `<div class="card-produto-preco">${precosPopup(p).length ? "A partir de " + formatarReal(Math.min(...precosPopup(p))) : formatarReal(p.preco)}</div>`}
         ${!disponivel ? `<div class="card-produto-esgotado-tag">ESGOTADO</div>` : copao ? "" : `
         <div class="card-produto-acao">

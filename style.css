@@ -462,3 +462,15 @@ a.btn{ text-decoration:none; text-align:center; display:inline-block; }
 .acompanhar-painel li::before{ content:"○ "; }
 .acompanhar-painel li.feito{ color:var(--text); } .acompanhar-painel li.feito::before{ content:"✓ "; color:#6FCB74; }
 .acompanhar-painel li.atual{ font-weight:800; color:var(--gold-bright); }
+
+/* ---------- Copão: versão limpa ---------- */
+.copao-painel{ background:#1a1a1a; border:1px solid #2e2e2e; }
+.copao-etapa{ font-style:normal; font-size:0.68rem; color:#8d8d86; }
+.copao-rolagem h3{ text-align:left; margin:0 0 4px; }
+.copao-op{ display:flex; align-items:center; gap:10px; text-align:left; background:none; box-shadow:none; border:1px solid #333; border-radius:12px; padding:11px 10px; font-weight:700; }
+.copao-op i{ width:9px; height:9px; border-radius:50%; background:var(--c); flex:none; }
+.copao-op small{ color:#8d8d86; font-weight:500; }
+.copao-op.marcada{ border:1px solid var(--c); background:#ffffff0d; box-shadow:none; }
+.copao-op.marcada::before{ content:none; }
+.copao-gelos .copao-op, .copao-op{ overflow-wrap:anywhere; }
+.copao-adicionar{ background:#D4AF37; color:#171204; border-radius:12px; }
